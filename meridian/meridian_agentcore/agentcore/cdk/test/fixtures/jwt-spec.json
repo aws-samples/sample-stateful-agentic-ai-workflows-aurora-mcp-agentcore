@@ -483,7 +483,7 @@
         {
           "name": "meridian_read_tools",
           "description": "Any authenticated caller may search packages, read package details and read a loyalty balance. In jwt mode the traveler binding below limits the loyalty read to the caller's own traveler.",
-          "validationMode": "FAIL_ON_ANY_FINDINGS",
+          "validationMode": "IGNORE_ALL_FINDINGS",
           "statement": "permit(principal, action in [AgentCore::Action::\"MeridianCatalog___search_trips\", AgentCore::Action::\"MeridianCatalog___compare_packages\", AgentCore::Action::\"MeridianCatalog___price_range\", AgentCore::Action::\"MeridianCatalog___region_inventory\", AgentCore::Action::\"MeridianCatalog___currency_convert\", AgentCore::Action::\"MeridianCatalog___hybrid_trip_search\", AgentCore::Action::\"MeridianHolds___get_package_details\", AgentCore::Action::\"MeridianHolds___loyalty_balance\"], resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:us-east-1:123456789012:gateway/meridianv2-meridian-aurora-jwt-abcde12345\");"
         },
         {

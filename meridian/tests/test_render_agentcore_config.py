@@ -1007,3 +1007,23 @@ def test_the_summary_never_prints_the_account_id(capsys):
     out = capsys.readouterr().out
     assert "account <acct>, region us-east-1" in out
     assert not re.search(r"\d{12}", out)
+
+
+def test_only_the_unconditional_permit_skips_the_overly_permissive_finding() -> None:
+    """AgentCore Policy rejects a permit with no `when` as "Overly Permissive" (12 Dec 2026).
+
+    The read-tools permit is that breadth on purpose, so it alone uses IGNORE_ALL_FINDINGS.
+    Schema checks still run in that mode. Every conditional permit and every forbid keeps
+    FAIL_ON_ANY_FINDINGS.
+    """
+    for spec in (templates()[0], json.loads(JWT_FIXTURE.read_text(encoding="utf-8"))):
+        modes = {
+            p["name"]: p["validationMode"] for p in spec["policyEngines"][0]["policies"]
+        }
+        lenient = {name for name, mode in modes.items() if mode == "IGNORE_ALL_FINDINGS"}
+        assert lenient == {"meridian_read_tools"}
+        assert set(modes.values()) == {"IGNORE_ALL_FINDINGS", "FAIL_ON_ANY_FINDINGS"}
+        for policy in spec["policyEngines"][0]["policies"]:
+            unconditional = policy["statement"].startswith("permit") and not re.search(
+                r"\b(when|unless)\s*\{", policy["statement"])
+            assert unconditional == (policy["name"] in lenient), policy["name"]
