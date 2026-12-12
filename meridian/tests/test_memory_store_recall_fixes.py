@@ -222,6 +222,46 @@ async def test_the_memory_server_embeds_a_persisted_turn_before_the_transaction(
 
 
 @pytest.mark.database
+async def test_only_the_searchable_interaction_has_a_vector():
+    """Use the real memory tool, then roll back the isolated turn after readback."""
+    from backend.agents.phase_04_production.memory_agent import MemoryAgent
+
+    class RollBackTurn(Exception):
+        pass
+
+    store = MemoryStore()
+    agent = MemoryAgent.__new__(MemoryAgent)
+    agent.store = store
+    agent.activity_callback = lambda _: None
+    traveler = "trv_meridian_demo"
+    conversation = f"conv_vec_{uuid.uuid4().hex[:12]}"
+    vector = await asyncio.to_thread(
+        store.prepare_embedding_vector, "User: Beach trip\nAssistant: Try surfing",
+        input_type="search_document",
+    )
+    assert vector
+    agent._prepared_turn_vectors = {"interaction": vector}
+    with pytest.raises(RollBackTurn):
+        async with store.db.scoped_session(
+            traveler_id=traveler, agent_type="concierge_agent",
+            authorization=get_agentcore_identity().authorization_context(),
+        ) as tx:
+            agent._transaction_id = tx
+            await store.get_or_create_conversation(traveler, conversation, transaction_id=tx)
+            await agent.persist_turn(traveler, conversation, "Beach trip", "Try surfing", [])
+            rows = await store.db.execute(
+                "SELECT count(*) AS messages, count(embedding) AS vectors "
+                "FROM conversation_messages WHERE conversation_id = %s", (conversation,), tx,
+            )
+            assert rows == [{"messages": 2, "vectors": 0}]
+            recalled = await store.recall_similar_interactions(
+                traveler, "Beach trip", query_vector=vector, transaction_id=tx,
+            )
+            assert recalled[0]["response_summary"] == "Try surfing"
+            raise RollBackTurn
+
+
+@pytest.mark.database
 async def test_a_persisted_turn_reads_back_assistant_before_user():
     """Both rows of a turn share a transaction; the newest-first read must still order them."""
     store = MemoryStore()

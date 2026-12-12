@@ -7,8 +7,9 @@ import uuid
 import pytest
 
 from backend.agents.phase_05_workflow.run_audit import AuroraRunAuditor, RunAuditRecord
+from backend.agents.phase_05_workflow.runner import AUDIT_WRITE_SECONDS
 from backend.audit_vocabulary import ToolCall
-from backend.db.rds_data_client import RDSDataClient, get_rds_data_client
+from backend.db.rds_data_client import RDSDataClient, data_api_timeout, get_rds_data_client
 from backend.memory.store import MemoryStore
 
 pytestmark = pytest.mark.database
@@ -36,7 +37,8 @@ async def test_the_workflow_login_writes_a_row_that_names_the_person(login):
     )
     master = get_rds_data_client()
     # The audit row stays: the audit export may hold it. Its subject is unique to this run.
-    await AuroraRunAuditor(store=store).record(record)
+    async with data_api_timeout(AUDIT_WRITE_SECONDS):
+        await AuroraRunAuditor(store=store).record(record)
     rows = await master.execute(
         "SELECT operation, agent_name, traveler_id, rls_traveler, rls_agent_type, "
         "authorization_provider, authorization_subject, authorization_decision, "

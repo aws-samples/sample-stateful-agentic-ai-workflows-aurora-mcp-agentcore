@@ -169,8 +169,9 @@ async def _stop_target(client, journey_id: str, owner: str) -> StopTarget:
 
 
 async def _settle_execution(tx_execute, journey_id: str, target: StopTarget,
+                            latest: Optional[Dict[str, Any]],
                             snapshot: Optional[Dict[str, Any]]) -> Settled:
-    """Lock the thread's newest execution and close it as the stop found it.
+    """Close the locked execution as the stop found it.
 
     Returns what the stop caught. The newest execution is read here, under the lock,
     because a worker may have paused, finished or been replaced by a resume while the
@@ -185,8 +186,6 @@ async def _settle_execution(tx_execute, journey_id: str, target: StopTarget,
     A failed or abandoned execution that never finished its graph means the worker died
     mid-run: that is a ``running`` stop with nothing released.
     """
-    rows = await tx_execute(LOCK_LATEST_EXECUTION_SQL, (target.thread_id,))
-    latest = rows[0] if rows else None
     if latest:
         # A separate statement: the lock query's snapshot predates the wait, so a stop
         # committed by the lock's previous holder is only visible to a fresh statement.
@@ -219,8 +218,8 @@ async def _record_stop(client, owner: str, journey_id: str, target: StopTarget,
     reused on resume through the same holdRequestId.
 
     Nothing here trusts the read made before the stop, except which execution it was
-    issued against. The snapshot is read just before the lock, and a stopped worker
-    cannot write another. A running execution whose snapshot shows the run finished
+    issued against. The snapshot is read after locking the execution, once any in-flight
+    save has committed or rolled back. A running execution whose snapshot shows the run finished
     only lost its release, so it closes as ``succeeded`` and the stop is ``finished``.
     Any other running execution is abandoned and the stop is ``running``; either way
     the journey takes the same status the workflow's own release would give it. Otherwise
@@ -231,10 +230,13 @@ async def _record_stop(client, owner: str, journey_id: str, target: StopTarget,
         async def tx_execute(sql, params):
             return await client.execute(sql, params, transaction_id=tx)
 
+        rows = await tx_execute(LOCK_LATEST_EXECUTION_SQL, (target.thread_id,))
+        # Read Committed gives this statement a fresh snapshot after any wait for a writer.
         snap = await tx_execute(SNAPSHOT_SQL, (target.thread_id, snapshot_key(target.thread_id)))
         last_step = snap[0]["last_step"] if snap else None
-        settled = await _settle_execution(tx_execute, journey_id, target,
-                                          snap[0] if snap else None)
+        settled = await _settle_execution(
+            tx_execute, journey_id, target, rows[0] if rows else None, snap[0] if snap else None,
+        )
         row = (await tx_execute(
             RECORD_STOP_SQL,
             (journey_id, target.thread_id, stop.runtime_session_id, stop.outcome,

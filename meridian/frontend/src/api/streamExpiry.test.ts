@@ -13,14 +13,17 @@ const stream = (...frames: string[]) => new Response(encoder.encode(frames.join(
 });
 const request = { message: 'hi', phase: 4 } as const;
 let token: string;
+let session: AbortController;
+const getSessionSignal = () => session.signal;
 
 function handler() {
-  const hooks = { refresh: vi.fn(async () => { token = 'new.jwt'; }), signOut: vi.fn() };
+  const hooks = { getSessionSignal, refresh: vi.fn(async () => { token = 'new.jwt'; }), signOut: vi.fn() };
   setUnauthorizedHandler(hooks);
   return hooks;
 }
 
 beforeEach(() => {
+  session = new AbortController();
   token = 'old.jwt';
   setAccessTokenProvider(() => token);
 });
@@ -31,6 +34,55 @@ afterEach(() => {
 });
 
 describe('a token that expires during a streamed turn', () => {
+  it.each([['expiry', expired], ['sign-in refusal', signInRequired]])(
+    'ignores a late %s from a previous session', async (_label, event) => {
+      let answer!: (response: Response) => void;
+      const send = vi.fn().mockReturnValueOnce(new Promise(resolve => { answer = resolve; }))
+        .mockResolvedValueOnce(stream(complete));
+      vi.stubGlobal('fetch', send);
+      const hooks = handler();
+      const turn = sendChatMessage(request, undefined, vi.fn()).catch(error => error);
+      session.abort();
+      session = new AbortController();
+      token = 'second.jwt';
+      answer(stream(event));
+      expect(await turn).toMatchObject({ name: 'AbortError' });
+      expect(send).toHaveBeenCalledOnce();
+      expect(hooks.refresh).not.toHaveBeenCalled();
+      expect(hooks.signOut).not.toHaveBeenCalled();
+    },
+  );
+
+  it('cancels an open stream when the traveler signs out', async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({
+      start(controller) { controller.enqueue(encoder.encode(frame({ type: 'status', text: 'Starting' }))); },
+      cancel,
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, {
+      headers: { 'Content-Type': 'text/event-stream' },
+    })));
+    handler();
+    const onEvent = vi.fn();
+    const turn = sendChatMessage(request, undefined, onEvent).catch(error => error);
+    await vi.waitFor(() => expect(onEvent).toHaveBeenCalledOnce());
+    session.abort();
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+    expect(await turn).toMatchObject({ name: 'AbortError' });
+  });
+
+  it('uses the token actually sent when a refresh precedes the response headers', async () => {
+    const send = vi.fn().mockImplementationOnce(async () => {
+      token = 'already-renewed.jwt';
+      return stream(expired);
+    }).mockResolvedValueOnce(stream(complete));
+    vi.stubGlobal('fetch', send);
+    const hooks = handler();
+    await sendChatMessage(request, undefined, vi.fn());
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(hooks.refresh).not.toHaveBeenCalled();
+  });
+
   it('retries once with the new token when nothing was delivered yet', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(stream(expired)).mockResolvedValueOnce(stream(complete));
@@ -78,7 +130,7 @@ describe('a token that expires during a streamed turn', () => {
 
   it('signs out when the refresh is refused', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(stream(expired)));
-    const hooks = { refresh: vi.fn().mockRejectedValue(new Error('refused')), signOut: vi.fn() };
+    const hooks = { getSessionSignal, refresh: vi.fn().mockRejectedValue(new Error('refused')), signOut: vi.fn() };
     setUnauthorizedHandler(hooks);
     const error = await sendChatMessage(request, undefined, vi.fn()).catch(e => e);
     expect(error.message).toBe(SESSION_ENDED_MESSAGE);

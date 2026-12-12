@@ -81,7 +81,9 @@ def test_hold_reports_the_gateway_receipt_even_when_it_is_old(monkeypatch, repla
         "status": "held",
         "createdAt": "2026-09-06 12:00:00+00",
         "expiresAt": "2026-09-06 12:15:00+00",
-        "observedAt": "2026-09-06 12:20:00+00",
+        "observedAt": "2026-09-06 12:10:00+00",
+        "holdRequestId": "request-test", "packageId": "PKG-1", "duration": "2 nights",
+        "travelers": 2, "totalAmount": "200.00",
     }
 
     @asynccontextmanager
@@ -97,8 +99,8 @@ def test_hold_reports_the_gateway_receipt_even_when_it_is_old(monkeypatch, repla
         assert "journey_executions" in sql and params == ("exe-test",)
         return [{"execution_id": "exe-test"}]
 
-    async def recall_preferences(traveler_id, limit, transaction_id):
-        assert (traveler_id, limit, transaction_id) == ("traveler-test", 50, "transaction-test")
+    async def recall_budget(traveler_id, transaction_id):
+        assert (traveler_id, transaction_id) == ("traveler-test", "transaction-test")
         return [{"key": "budget_cap", "value": "$3,200"}]
 
     def call_tool(name, arguments):
@@ -106,7 +108,7 @@ def test_hold_reports_the_gateway_receipt_even_when_it_is_old(monkeypatch, repla
         return {"jsonrpc": "2.0", "id": "1", "result": {"isError": False, "content": [{
             "type": "text",
             "text": json.dumps({
-                "hold": {"bookingId": "persisted-booking", "journeyId": "journey-test",
+                "hold": {"bookingId": "HLD-TEST", "journeyId": "journey-test",
                          "replayed": replayed, "seatsRemaining": None if replayed else 5,
                          **receipt},
                 "governance": {"decision": "allow", "subject": "AROA-holds-lambda"},
@@ -115,7 +117,10 @@ def test_hold_reports_the_gateway_receipt_even_when_it_is_old(monkeypatch, repla
 
     monkeypatch.setattr("backend.db.rds_data_client.get_rds_data_client", lambda: SimpleNamespace(scoped_session=scoped_session, execute=execute))
     monkeypatch.setattr("backend.agentcore.identity.get_agentcore_identity", lambda: SimpleNamespace(authorization_context=lambda: {}))
-    monkeypatch.setattr("backend.memory.store.get_memory_store", lambda: SimpleNamespace(recall_preferences=recall_preferences))
+    monkeypatch.setattr(
+        "backend.memory.store.get_memory_store",
+        lambda: SimpleNamespace(recall_budget=recall_budget),
+    )
     monkeypatch.setattr("backend.agentcore.gateway.get_agentcore_gateway", lambda: SimpleNamespace(call_tool=call_tool))
     nodes = WorkflowNodes(unused_step, unused_step)
     result = asyncio.run(nodes.hold({
@@ -135,7 +140,7 @@ def test_hold_reports_the_gateway_receipt_even_when_it_is_old(monkeypatch, repla
     assert arguments["totalCents"] == 20000
     assert arguments["budgetCeilingCents"] == 640000
     assert arguments["travelerConfirmed"] is True
-    assert result["hold_id"] == "persisted-booking"
+    assert result["hold_id"] == "HLD-TEST"
     assert result["journey_id"] == "journey-test"
     assert result["hold_expires_at"] == receipt["expiresAt"]
     assert result["hold_created_at"] == receipt["createdAt"]
@@ -153,7 +158,7 @@ def test_a_policy_denial_leaves_the_plan_unheld(monkeypatch):
     async def scoped_session(**kwargs):
         yield "transaction-test"
 
-    async def recall_preferences(traveler_id, limit, transaction_id):
+    async def recall_budget(traveler_id, transaction_id):
         return []
 
     def call_tool(name, arguments):
@@ -166,7 +171,10 @@ def test_a_policy_denial_leaves_the_plan_unheld(monkeypatch):
 
     monkeypatch.setattr("backend.db.rds_data_client.get_rds_data_client", lambda: SimpleNamespace(scoped_session=scoped_session, execute=execute))
     monkeypatch.setattr("backend.agentcore.identity.get_agentcore_identity", lambda: SimpleNamespace(authorization_context=lambda: {}))
-    monkeypatch.setattr("backend.memory.store.get_memory_store", lambda: SimpleNamespace(recall_preferences=recall_preferences))
+    monkeypatch.setattr(
+        "backend.memory.store.get_memory_store",
+        lambda: SimpleNamespace(recall_budget=recall_budget),
+    )
     monkeypatch.setattr("backend.agentcore.gateway.get_agentcore_gateway", lambda: SimpleNamespace(call_tool=call_tool))
     nodes = WorkflowNodes(unused_step, unused_step)
     result = asyncio.run(nodes.hold({

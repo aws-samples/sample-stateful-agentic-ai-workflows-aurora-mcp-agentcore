@@ -152,9 +152,10 @@ def test_scoped_session_authorizes_then_sets_rls_scope() -> None:
     assert any("SET LOCAL ROLE meridian_app" in query for query in db.executed)
     assert len(db.executed) == 2
     assert db.parameters[0] == (
-        "on", "trv_meridian_demo", "concierge_agent", "aws_iam", "AROATESTROLE",
+        "on", "trv_meridian_demo", "concierge_agent", "aws_iam", "AROATESTROLE", "authz-demo",
     )
-    assert db.executed[0].count(", true)") == 5
+    assert "app.authorization_audit_id" in db.executed[0]
+    assert db.executed[0].count(", true)") == 6
     assert db.commits == ["tx-authz"]
 
 

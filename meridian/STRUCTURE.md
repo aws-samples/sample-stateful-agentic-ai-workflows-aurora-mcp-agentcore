@@ -8,10 +8,15 @@ Paths are relative to `meridian/`.
 frontend/src/main.tsx
   → /showcase, /device-showcase → showcase/MeridianDeviceShowcase.tsx
   → auth/AuthGate.tsx     # Amazon Cognito sign-in (PKCE) when the build has it; otherwise the app renders ungated
+  → api/request.ts         # Scopes requests, stream handling and retries to one sign-in
   → api/client.ts → backend origin (VITE_API_ORIGIN, local default 127.0.0.1:8013)
 
 backend/main.py
   → routers/chat.py        # Phases 1-5: inline search, Phase 4 concierge, Phase 5 invokes MeridianWorkflow, holds and confirmation
+    → chat_models.py       # Request limits by phase and shared response types
+    → chat_phases.py       # Catalog and Concierge dispatch
+    → chat_workflow.py     # Workflow invocation, recovery and saved results
+    → chat_suggestions.py  # Follow-up actions
   → routers/session.py     # GET /api/me: the traveler and authentication method of the verified credential
   → routers/products.py    # GET /api/packages[/{id}] and /api/products[/{id}]
   → routers/memory.py      # GET /api/memory/{traveler_id}, PATCH and DELETE on its facts, authorized and RLS-scoped
@@ -22,6 +27,10 @@ backend/main.py
 The five views are Concierge, Capability ladder, Recovery desk, System evidence
 and Solution briefing. The ladder exposes the five phases. Concierge has its
 own conversation, which uses the Phase 4 runtime.
+
+The showcase hook in `frontend/src/showcase/hooks/` uses `useShowcaseConnection.ts` to
+refresh the service, catalog and traveler on their own schedules. `useBookingReceipts.ts`
+reconciles saved references with the traveler's current bookings by ID.
 
 The SQL and MCP phases run `sql_search` and `mcp_search` in `chat.py`, in code
 and without a model loop: `search_trips` directly, then over the `meridian-concierge`

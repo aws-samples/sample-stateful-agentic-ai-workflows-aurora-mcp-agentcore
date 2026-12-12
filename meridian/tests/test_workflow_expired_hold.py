@@ -148,4 +148,4 @@ async def test_a_run_with_no_hold_saves_no_hold_status(nodes):
 
 
 def test_the_final_read_takes_the_lapse_from_auroras_clock():
-    assert "CURRENT_TIMESTAMP" in nodes_module.BOOKING_STATUS_SQL
+    assert "clock_timestamp()" in nodes_module.BOOKING_STATUS_SQL

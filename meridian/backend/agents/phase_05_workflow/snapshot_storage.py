@@ -61,15 +61,15 @@ PIN_TRAVELER_SQL = "SELECT set_config('app.current_traveler_id', %s, true)"
 # in Read Committed a row that changed while the lock waited is checked again in
 # its new version. A plain EXISTS reads a snapshot and serializes with nothing.
 INSERT_SQL = """
-WITH fence AS (
-    SELECT execution_id FROM journey_executions
+WITH fence AS MATERIALIZED (
+    SELECT execution_id, lease_expires_at FROM journey_executions
      WHERE execution_id = %s AND thread_id = %s AND status = 'running'
-       AND lease_expires_at > clock_timestamp()
        FOR SHARE
 )
 INSERT INTO workflow_snapshots
     (storage_key, session_id, traveler_id, execution_id, worker_id, snapshot)
 SELECT %s, %s, %s, fence.execution_id, %s, %s::jsonb FROM fence
+ WHERE fence.lease_expires_at > clock_timestamp()
 RETURNING snapshot_seq
 """
 READ_SQL = """
@@ -233,12 +233,23 @@ class AuroraSnapshotStorage:
         Raises:
             StorageError: The key is outside the session, or Aurora refused the read.
         """
+        return await self._read(key, check_writer=False)
+
+    async def read_for_execution(self, key: str) -> Optional[bytes]:
+        """Do not look past a newer execution to find a finished snapshot of our own."""
+        return await self._read(key, check_writer=True)
+
+    async def _read(self, key: str, *, check_writer: bool) -> Optional[bytes]:
         owned = self._owned(key)
         try:
             async with self._pinned() as tx:
-                rows = await self._client.execute(READ_SQL, (owned,), transaction_id=tx)
+                sql = NEWEST_SQL if check_writer else READ_SQL
+                rows = await self._client.execute(sql, (owned,), transaction_id=tx)
         except (ClientError, BotoCoreError) as exc:
             raise StorageError(f"reading {owned!r} failed: {_failure(exc)}") from exc
+        if check_writer and (not rows or not self._execution_id
+                             or rows[0]["execution_id"] != self._execution_id):
+            return None
         return rows[0]["snapshot"].encode("utf-8") if rows else None
 
     @asynccontextmanager

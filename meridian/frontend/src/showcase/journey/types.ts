@@ -113,6 +113,7 @@ export type JourneyDocument = {
     query: string;
     message: string;
     workflow_status: 'paused' | 'resumed' | 'complete';
+    recovery?: boolean | null;
     next_nodes: string[];
     activities: ActivityEntry[];
     travelers_count: number;

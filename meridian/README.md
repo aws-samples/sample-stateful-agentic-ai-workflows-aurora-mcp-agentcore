@@ -29,7 +29,7 @@ URL, so a reload restores a saved workflow.
 | Capability ladder | `/showcase?view=ladder` | The five phases, suggested prompts, and a trace of each reply |
 | Recovery desk | `/showcase?view=recovery` | The canceled-trip workflow: saved shortlist, resume, the 15-minute hold receipt, and the handoff back to Concierge |
 | System evidence | `/showcase?view=proof` | Aurora readback of the selected journey's snapshots, executions, leases, session stops, authorization decisions and holds |
-| Solution briefing | `/showcase?view=briefing` | Architecture, data preparation, phase diagrams, gateway tools and Cedar policies. Its own content is static, but the page shares the showcase's connection check, so while it is open the page still calls the health endpoint, reads the catalog and reads the traveler's opening profile, on load and every 30 seconds while the tab is visible |
+| Solution briefing | `/showcase?view=briefing` | Architecture, data preparation, phase diagrams, gateway tools and Cedar policies. The shared connection check reads the health endpoint, catalog and traveler profile on load. A healthy visible tab checks health every minute and refreshes the catalog every five minutes. The profile refreshes on focus and after edits. |
 
 Concierge presents live trip options beside the conversation. **View travel brief**
 reveals saved context; unset dates stay distinct from remembered target dates.

@@ -1,13 +1,16 @@
 """release_hold against the live cluster, as the least-privilege gateway login."""
 
 import uuid
+from datetime import datetime
 
 import pytest
+from botocore.exceptions import ClientError
 
-from backend.db.journey_store import claim_execution
+from backend.db.journey_store import ScopedDb, claim_execution
 from backend.db.rds_data_client import get_rds_data_client
 from tests import test_gateway_login_aurora as login
 from tests.live_support import delete_unaudited_fixture
+from tests.test_journey_document import journey as journey_fixture
 from tests.test_gateway_login_aurora import (
     DECOY,
     JORDAN,
@@ -18,8 +21,53 @@ from tests.test_gateway_login_aurora import (
 )
 
 holds = login.holds
+journey = journey_fixture
 
 pytestmark = pytest.mark.database
+
+
+async def test_cleanup_serializes_with_a_new_workflow_claim(holds, journey):
+    """Keep cleanup open after the guard, then try to claim from a second session."""
+    tx = holds._begin()
+    try:
+        holds._pin_traveler_scope(JORDAN, tx)
+        holds._refuse_live_lease(journey.journey_id, tx)
+        with pytest.raises(ClientError, match="lock timeout|55P03"):
+            async with journey.scoped() as worker:
+                db = ScopedDb(journey.client, worker)
+                await db.execute("SET LOCAL lock_timeout = '750ms'")
+                await claim_execution(db, journey.journey_id, journey.thread_id, "worker")
+    finally:
+        holds._transaction("rollback", tx)
+
+    async with journey.scoped() as worker:
+        db = ScopedDb(journey.client, worker)
+        claim = await claim_execution(db, journey.journey_id, journey.thread_id, "worker")
+        assert claim.claimed and claim.attempt == 1
+        assert await db.execute(
+            "SELECT status FROM journey_executions WHERE execution_id = %s", (claim.execution_id,),
+        ) == [{"status": "running"}]
+
+
+async def test_the_gateway_observes_a_new_hold_after_its_creation(holds, journey):
+    """Read a real hold reply while keeping all writes in a rolled-back transaction."""
+    cap = await _saved_cap_cents(JORDAN)
+    package_id, duration, cents = await _package_with_room(within_cents=cap)
+    args = _hold_args(package_id, duration, cents, JORDAN, journey.thread_id)
+    tx = holds._begin()
+    try:
+        _, row, receipt = holds._held_row(
+            args, holds._hold_terms(args), holds.datetime.now(holds.timezone.utc)
+            + holds.timedelta(minutes=15), tx,
+        )
+        assert datetime.fromisoformat(receipt["created_at"]) <= datetime.fromisoformat(
+            receipt["observed_at"]
+        )
+    finally:
+        holds._transaction("rollback", tx)
+    assert await journey.client.execute(
+        "SELECT status FROM bookings WHERE booking_id = %s", (row["booking_id"],),
+    ) == []
 
 
 async def _places(package_id, duration):

@@ -283,7 +283,10 @@ def _profile_with(monkeypatch, facts):
         return "trv_meridian_demo"
 
     class Store:
-        async def recall_preferences(self, traveler, limit=50, transaction_id=None):
+        async def recall_preferences(self, traveler, limit, transaction_id=None):
+            return facts[:limit]
+
+        async def recall_budget(self, traveler, *, transaction_id):
             return facts
 
         async def recall_profile(self, traveler, transaction_id=None):

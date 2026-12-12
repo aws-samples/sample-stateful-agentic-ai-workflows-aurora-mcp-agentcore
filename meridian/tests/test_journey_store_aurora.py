@@ -34,10 +34,24 @@ pytestmark = pytest.mark.database
 
 TRAVELER = "trv_meridian_demo"
 
-# A lease that expired before the transaction started, which is what a worker
-# that died mid-execution leaves behind. CURRENT_TIMESTAMP is frozen at
-# transaction start, so zero would not be in the past.
+# A lease left by a worker that died mid-execution.
 ALREADY_EXPIRED = -1
+
+
+async def test_renewal_observes_a_lease_that_expired_during_this_transaction(session):
+    journey_id, thread = await session.bound_thread()
+    claim = await claim_execution(session, journey_id, thread, "worker")
+    await session.execute(
+        "UPDATE journey_executions SET lease_expires_at = CURRENT_TIMESTAMP + "
+        "(clock_timestamp() - CURRENT_TIMESTAMP) / 2 WHERE execution_id = %s",
+        (claim.execution_id,),
+    )
+    assert not await renew_lease(session, claim.execution_id)
+    taken = await claim_execution(session, journey_id, thread, "replacement")
+    assert taken.claimed
+    assert await session.execute(
+        "SELECT status FROM journey_executions WHERE execution_id = %s", (claim.execution_id,),
+    ) == [{"status": "abandoned"}]
 
 
 async def _remove_fixture(client, thread_ids: list[str], journey_ids: list[str]) -> None:

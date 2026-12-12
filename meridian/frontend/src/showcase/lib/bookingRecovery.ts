@@ -125,3 +125,32 @@ export function removeHoldIntent(
     window.localStorage.setItem(keyFor(travelerId), JSON.stringify({ ...stored, intents }));
   });
 }
+
+/** Commit a read-back only if no tab replaced this product's references during the read. */
+export function reconcileReferences(
+  travelerId: string,
+  before: BookingRecovery,
+  productId: string,
+  bookingId: string | null,
+  retired: string[],
+  stillCurrent: () => boolean,
+): Promise<boolean> {
+  return withTravelerLock(travelerId, () => {
+    if (!stillCurrent()) return false;
+    const current = loadBookingRecovery(travelerId);
+    if (current.bookings[productId] !== before.bookings[productId]) return false;
+    const keys = new Set([...Object.keys(before.intents), ...Object.keys(current.intents)]);
+    for (const key of keys) {
+      const was = before.intents[key];
+      const now = current.intents[key];
+      if ((was ?? now).productId === productId && was?.conversationId !== now?.conversationId) return false;
+    }
+    for (const key of retired) delete current.intents[key];
+    if (bookingId) current.bookings[productId] = bookingId;
+    else delete current.bookings[productId];
+    if (retired.length || bookingId !== (before.bookings[productId] ?? null)) {
+      window.localStorage.setItem(keyFor(travelerId), JSON.stringify(current));
+    }
+    return true;
+  });
+}

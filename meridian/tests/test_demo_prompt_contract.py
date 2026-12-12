@@ -8,6 +8,8 @@ from backend.http_auth import HttpPrincipal
 from backend.routers.chat import (
     _call_domain_tool,
     _format_domain_reply,
+)
+from backend.routers.chat_phases import (
     _is_memory_recall_query,
     _is_semantic_intent_query,
     _needs_saved_step_workflow,

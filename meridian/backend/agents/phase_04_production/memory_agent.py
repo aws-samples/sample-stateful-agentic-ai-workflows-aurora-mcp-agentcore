@@ -33,7 +33,7 @@ from strands import Agent, tool
 from pydantic import BaseModel
 
 from backend.bedrock_model import bedrock_model
-from backend.memory.store import get_memory_store
+from backend.memory.store import PREFERENCES_SQL, get_memory_store
 from backend.search_utils import display_sql
 from backend.trace_names import MEMORY_CODE
 
@@ -174,12 +174,7 @@ class MemoryAgent:
         self._log_tool(
             "recall_traveler_preferences",
             "Recall traveler preferences",
-            sql_query=display_sql(
-                "SELECT preference_type, preference_key, preference_value, confidence "
-                "FROM traveler_preferences WHERE traveler_id = %s "
-                "ORDER BY confidence DESC LIMIT %s",
-                (traveler_id, limit),
-            ),
+            sql_query=display_sql(PREFERENCES_SQL, (traveler_id, limit)),
             execution_time_ms=elapsed,
             telemetry={
                 "category": "memory_long",
@@ -259,22 +254,10 @@ class MemoryAgent:
         tx = self._transaction_id
         vectors = self._prepared_turn_vectors
         embeddings_prepared = vectors is not None
-        await self.store.append_message(
-            conversation_id,
-            "user",
-            user_message,
-            transaction_id=tx,
-            embedding_vector=vectors.get("user") if vectors else None,
-            embedding_prepared=embeddings_prepared,
-        )
-        await self.store.append_message(
-            conversation_id,
-            "assistant",
-            assistant_message,
-            transaction_id=tx,
-            embedding_vector=vectors.get("assistant") if vectors else None,
-            embedding_prepared=embeddings_prepared,
-        )
+        for role, content in (("user", user_message), ("assistant", assistant_message)):
+            await self.store.append_message(
+                conversation_id, role, content, with_embedding=False, transaction_id=tx,
+            )
         interaction_id = await self.store.persist_interaction(
             traveler_id,
             conversation_id,

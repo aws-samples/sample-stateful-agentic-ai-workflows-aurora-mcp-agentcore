@@ -28,11 +28,6 @@ from backend.memory.store import DEMO_TRAVELER_ID, get_memory_store
 
 router = APIRouter(prefix="/api/memory", tags=["memory"])
 
-# The gateway policy derives its ceiling from the traveler's whole preference
-# set, so the ceiling this endpoint reports has to be read at the same breadth.
-# The drawer keeps showing the highest-confidence handful it always showed;
-# reading wider only changes which facts the ceiling is computed from.
-GOVERNANCE_FACT_LIMIT = 50
 DISPLAY_FACT_LIMIT = 8
 BUDGET_AMOUNT_PROMPT = (
     "Enter the budget as one dollar amount or one range, for example $75 per traveler "
@@ -82,8 +77,9 @@ async def get_memory_profile(
             authorization=get_agentcore_identity().authorization_context(),
         ) as tx:
             facts = await store.recall_preferences(
-                traveler_id, limit=GOVERNANCE_FACT_LIMIT, transaction_id=tx
+                traveler_id, limit=DISPLAY_FACT_LIMIT, transaction_id=tx
             )
+            budget = await store.recall_budget(traveler_id, transaction_id=tx)
             profile = await store.recall_profile(traveler_id, transaction_id=tx)
     except TravelerAuthorizationError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -99,8 +95,8 @@ async def get_memory_profile(
             for f in facts[:DISPLAY_FACT_LIMIT]
         ],
         profile=profile,
-        budget_ceiling_per_traveler_cents=budget_ceiling_per_traveler_cents(facts),
-        budget_unclear=budget_is_unclear(facts),
+        budget_ceiling_per_traveler_cents=budget_ceiling_per_traveler_cents(budget),
+        budget_unclear=budget_is_unclear(budget),
     )
 
 

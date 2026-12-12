@@ -65,7 +65,7 @@ RELEASE_UNCONFIRMED = "hold release unconfirmed: the release call failed"
 StepFn = Callable[..., Awaitable[Any]]
 GatewayCall = Callable[[str, Dict[str, Any]], Dict[str, Any]]
 BOOKING_STATUS_SQL = (
-    "SELECT status, (hold_expires_at <= CURRENT_TIMESTAMP) AS lapsed "
+    "SELECT status, (hold_expires_at <= clock_timestamp()) AS lapsed "
     "FROM bookings WHERE booking_id = %s"
 )
 # The holds Lambda takes this lock for its whole transaction, so a read that takes it first
@@ -75,8 +75,8 @@ COMMITTED_HOLD_SQL = """
 SELECT hr.booking_id, hr.fingerprint, b.status,
        b.hold_expires_at::TEXT AS expires_at,
        b.created_at::TIMESTAMPTZ::TEXT AS created_at,
-       CURRENT_TIMESTAMP::TEXT AS observed_at,
-       (b.hold_expires_at <= CURRENT_TIMESTAMP) AS lapsed
+       statement_timestamp()::TEXT AS observed_at,
+       (b.hold_expires_at <= statement_timestamp()) AS lapsed
   FROM hold_requests hr JOIN bookings b ON b.booking_id = hr.booking_id
  WHERE hr.journey_id = %s AND hr.hold_request_id = %s
 """
@@ -482,7 +482,6 @@ class WorkflowNodes:
             return {"activities": activities}
 
         terms = self._hold_terms(state, intent)
-        hold_id = terms["booking_id"]
         quantity = terms["quantity"]
         thread_id = str(state.get("conversation_id") or "")
         configurable = (config or {}).get("configurable", {})
@@ -510,7 +509,7 @@ class WorkflowNodes:
             execution_id=execution_id,
             traveler_confirmed=traveler_confirmed,
         )
-        outcome = await self._place_hold(arguments)
+        outcome = await self._place_hold(arguments, journey_id)
 
         if not outcome.placed:
             reason = self._refusal_reason(outcome)
@@ -521,7 +520,7 @@ class WorkflowNodes:
             activities.append(self._snapshot_activity("hold"))
             return {"activities": activities}
 
-        receipt = self._receipt(outcome, hold_id, journey_id)
+        receipt = self._receipt(outcome)
         elapsed = int((utc_now() - start).total_seconds() * 1000)
         activities.append(self._hold_span(outcome, terms, receipt, elapsed))
         activities.append(self._snapshot_activity("hold"))
@@ -597,20 +596,22 @@ class WorkflowNodes:
         )
 
     @staticmethod
-    def _receipt(outcome: GovernedHold, hold_id: str, journey_id: str) -> Dict[str, Any]:
-        """Read the Gateway receipt, defaulting the ids to the ones the step sent."""
-        hold = outcome.hold or {}
+    def _receipt(outcome: GovernedHold) -> Dict[str, Any]:
+        """Project only the validated receipt. A missing value cannot be inferred."""
+        hold = outcome.hold
+        if hold is None:
+            raise HoldOutcomeUnknown("The Gateway returned no hold receipt.")
         return {
-            "hold_id": str(hold.get("bookingId") or hold_id),
-            "journey_id": str(hold.get("journeyId") or journey_id),
-            "replayed": bool(hold.get("replayed")),
+            "hold_id": hold["bookingId"],
+            "journey_id": hold["journeyId"],
+            "replayed": hold["replayed"],
             # A replay returns the existing booking without re-counting inventory,
             # so its seat columns are null by design.
             "seats_remaining": hold.get("seatsRemaining"),
-            "expires_at": str(hold.get("expiresAt")),
-            "created_at": str(hold.get("createdAt")),
-            "observed_at": str(hold.get("observedAt")),
-            "status": str(hold.get("status")),
+            "expires_at": hold["expiresAt"],
+            "created_at": hold["createdAt"],
+            "observed_at": hold["observedAt"],
+            "status": hold["status"],
         }
 
     @staticmethod
@@ -733,10 +734,12 @@ class WorkflowNodes:
             "booking_id": hold_id,
         }
 
-    async def _place_hold(self, arguments: Dict[str, Any]) -> GovernedHold:
+    async def _place_hold(self, arguments: Dict[str, Any], journey_id: str) -> GovernedHold:
         """Call the Gateway; raise unless the outcome is a placement or a clear refusal."""
         try:
-            outcome = await asyncio.to_thread(place_governed_hold, self._gateway_call, arguments)
+            outcome = await asyncio.to_thread(
+                place_governed_hold, self._gateway_call, arguments, journey_id=journey_id
+            )
         except (CallerTokenExpired, CallerTokenMissing, CallerClaimsError):
             # The token was refused before anything was sent, or the Gateway refused it before any
             # tool ran, so no hold exists. Fail the node as is; the traveler resumes with a fresh
@@ -777,7 +780,7 @@ class WorkflowNodes:
 
         Two short RLS units, both committed before the gateway is called: the
         booking-agent unit checks the lease and binds the thread to its journey;
-        the concierge unit reads every saved preference so the ceiling the Cedar
+        the concierge unit reads the saved budget keys so the ceiling the Cedar
         policy compares against comes from Jordan's own facts.
         """
         from backend.agentcore.identity import get_agentcore_identity
@@ -792,8 +795,10 @@ class WorkflowNodes:
             scoped = ScopedDb(db, transaction_id)
             if execution_id:
                 live = await scoped.execute(
-                    "SELECT execution_id FROM journey_executions WHERE execution_id = %s "
-                    "AND status = 'running' AND lease_expires_at > CURRENT_TIMESTAMP FOR UPDATE",
+                    "WITH locked AS MATERIALIZED (SELECT execution_id, lease_expires_at "
+                    "FROM journey_executions WHERE execution_id = %s AND status = 'running' "
+                    "FOR UPDATE) SELECT execution_id FROM locked "
+                    "WHERE lease_expires_at > clock_timestamp()",
                     (execution_id,),
                 )
                 if not live:
@@ -804,8 +809,8 @@ class WorkflowNodes:
         async with db.scoped_session(
             traveler_id=traveler_id, agent_type="concierge_agent", authorization=authorization
         ) as transaction_id:
-            facts = await get_memory_store().recall_preferences(
-                traveler_id, limit=50, transaction_id=transaction_id
+            facts = await get_memory_store().recall_budget(
+                traveler_id, transaction_id=transaction_id
             )
         return str(journey_id), budget_ceiling_from_facts(facts, quantity)
 
@@ -945,7 +950,7 @@ class WorkflowNodes:
     async def memory_recall(
         self, state: Dict[str, Any], config: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
-        """Worker node: recall prior context (delegates to the Phase 4 memory fn).
+        """Read saved context and use the same governed search as the other branches.
 
         Skips gracefully if no memory function is wired. Saves a snapshot after return,
         matching the search and availability nodes.
@@ -962,27 +967,32 @@ class WorkflowNodes:
             )
             activities.append(self._snapshot_activity("memory_recall"))
             return {"packages": [], "activities": activities}
-        packages, sub_activities = await self.memory_recall_fn(
+        recall = await self.memory_recall_fn(
             state["query"],
             traveler_id=state.get("traveler_id", ""),
             conversation_id=state.get("conversation_id", ""),
         )
+        packages, search_activities = await self.search_fn(recall.query, limit=5)
         elapsed = int((utc_now() - start).total_seconds() * 1000)
         activities.append(
             activity(
                 "delegation",
                 "Workflow node: memory_recall",
-                details=f"{len(packages)} memory hits",
+                details=f"{recall.record_count} memory records, {len(packages)} catalog matches",
                 execution_time_ms=elapsed,
                 telemetry={
                     "category": "orchestration",
-                    "component": "Strands Graph → ProductionAgent",
+                    "component": "Strands Graph → Amazon Aurora and AgentCore Gateway",
                     "status": "ok",
-                    "fields": [{"label": "node", "value": "memory_recall"}],
+                    "fields": [
+                        {"label": "node", "value": "memory_recall"},
+                        {"label": "memory_records", "value": str(recall.record_count)},
+                        {"label": "packages", "value": str(len(packages))},
+                    ],
                 },
             )
         )
-        for sa in sub_activities:
+        for sa in [*recall.activities, *search_activities]:
             activities.append(coerce_activity(sa))
         activities.append(self._snapshot_activity("memory_recall"))
         return {"packages": [package_to_dict(p) for p in packages], "activities": activities}

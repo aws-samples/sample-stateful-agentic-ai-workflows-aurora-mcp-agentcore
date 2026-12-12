@@ -254,6 +254,52 @@ async def test_the_thread_of_a_failed_final_save_reads_as_finished_not_stranded(
         await world.runner("worker-c").run(command(RECOVERY, resume=True))
 
 
+async def test_missing_synthesis_save_preserves_the_hold_and_allows_only_the_summary_to_resume():
+    world = AuroraWorld()
+    await world.runner().run(command(RECOVERY))
+    world.client.fail(
+        "insert", throttle(), when=lambda d: "synthesize" in _state(d)["completed_nodes"],
+        times=30,
+    )
+    with pytest.raises(StorageError):
+        await world.runner("worker-b").run(command(RECOVERY, resume=True))
+    assert world.released_statuses("t1") == ["paused", "failed"]
+    assert world.gateway.releases == []
+    assert next_nodes(json.loads(await world.snapshot("t1"))) == ["synthesize"]
+    world.client.faults.clear()
+    result = await world.runner("worker-c").run(command(RECOVERY, resume=True))
+    assert result["workflow_status"] == "resumed"
+    assert len(world.gateway.calls) == 1
+    assert result["hold_id"] == world.gateway.calls[0]["bookingId"]
+    assert snapshot_finished(json.loads(await world.snapshot("t1")))
+
+
+async def test_a_different_execution_cannot_vouch_for_a_failed_final_save():
+    world = AuroraWorld()
+    await world.runner().run(command(RECOVERY))
+
+    def replace_owner(data):
+        if _state(data)["status"] != "completed":
+            return False
+        world.client.rows[-1]["execution_id"] = "other-worker"
+        return True
+
+    world.client.fail("insert", StorageError("save failed"), when=replace_owner)
+    with pytest.raises(StorageError):
+        await world.runner("worker-b").run(command(RECOVERY, resume=True))
+    assert world.released_statuses("t1")[-1] == "failed"
+    assert world.gateway.releases == []
+
+
+async def test_graph_restores_the_post_claim_read_without_another_trip_to_aurora():
+    world = AuroraWorld()
+    await world.runner().run(command(RECOVERY))
+    assert world.client.calls.count("read") == 2
+    world.client.calls.clear()
+    await world.runner("worker-b").run(command(RECOVERY, resume=True))
+    assert world.client.calls.count("read") == 2
+
+
 async def test_a_failed_save_before_synthesize_still_gives_the_hold_back():
     world = World()
 

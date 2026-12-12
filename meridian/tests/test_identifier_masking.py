@@ -41,7 +41,7 @@ async def test_the_journey_authorization_subject_is_masked():
             "decided_at": "2026-10-01 10:00:00",
         }]
 
-    evidence = await _authorization(q, "trv_1", "2026-10-02T14:00:00+00:00")
+    evidence = await _authorization(q, "trv_1", {"items": [{"access_audit_id": "authz_1"}]})
 
     assert evidence["subject"] == "arn:aws:sts::<acct>:assumed-role/Meridian/session-a"
     assert_no_account_id(evidence)

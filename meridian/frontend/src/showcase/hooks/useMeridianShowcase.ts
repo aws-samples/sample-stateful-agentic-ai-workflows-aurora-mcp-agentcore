@@ -4,9 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   confirmBooking,
   deleteMemoryFact,
-  fetchHealth,
   fetchMemoryProfile,
-  fetchProducts,
   processOrder,
   readHold,
   readBooking,
@@ -19,11 +17,13 @@ import {
   ApiError, NotSentError, QuoteReviewRequired, runWithDeadline, runWithStreamDeadline,
   type QuoteReviewCode,
 } from '../../api/request';
+import { useShowcaseConnection } from './useShowcaseConnection';
+import { useBookingReceipts, type TripHold } from './useBookingReceipts';
+export type { TripHold } from './useBookingReceipts';
 import { useSession } from '../../auth/SessionContext';
 import { firstNameOf, travelerIdentity, type TravelerIdentity } from '../lib/travelerIdentity';
 import {
   allocateHoldIntent, holdIntentKey, loadBookingRecovery, recordHoldQuote, removeHoldIntent,
-  saveBookingRecovery,
   type SavedHoldIntent,
 } from '../lib/bookingRecovery';
 import { defaultDuration, holdTerms } from '../lib/holdTerms';
@@ -44,7 +44,6 @@ import {
   chatResponseToMessages,
   chatResponseToTraceSpans,
   genericizeLoyaltyText,
-  healthResponseToStatus,
   memoryResponseToFacts,
   phaseLabelFor,
   productsFromChatResponse,
@@ -68,11 +67,6 @@ export interface ActionDrawerState {
   message: string;
   order?: OrderResponse['order'];
   live: boolean;
-}
-
-export interface TripHold {
-  productId: string;
-  order: NonNullable<OrderResponse['order']>;
 }
 
 /** A hold was refused with 409 because the traveler had not approved its current terms. */
@@ -197,6 +191,7 @@ export interface MeridianShowcaseState {
   isFallbackMode: boolean;
   conversationId: string | null;
   workflowStatus: ChatResponse['workflow_status'] | null;
+  workflowRecovery?: boolean | null;
   workflowResumedAfterRestart: boolean;
   /** The package the recovery holds or will hold, which may not be the top-ranked one. */
   workflowPlanPackageId: string | null;
@@ -462,12 +457,8 @@ export function useMeridianShowcase(): MeridianShowcaseState {
   const [currentPrompt, setCurrentPrompt] = useState(SHOWCASE_INITIAL_PROMPT);
   const [recommendations, setRecommendations] = useState<Product[]>([]);
   const [candidateIds, setCandidateIds] = useState<string[]>([]);
-  // Live catalog for the product view's rotating hero. Aurora rows, not a
-  // bundled preview list.
-  const [catalog, setCatalog] = useState<Product[]>([]);
   const [selectedTrip, setSelectedTrip] = useState<Product | null>(null);
   const [tripDetailsOpen, setTripDetailsOpen] = useState(false);
-  const [tripHolds, setTripHolds] = useState<TripHold[]>([]);
   const holdPending = useRef(false);
   const reviewedIntents = useRef(new Set<string>());
   // Keep an unacknowledged hold's identity across retries and phase resets.
@@ -479,22 +470,17 @@ export function useMeridianShowcase(): MeridianShowcaseState {
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const [memoryFacts, setMemoryFacts] = useState<LongTermMemoryFact[]>([]);
   const [travelerProfile, setTravelerProfile] = useState<TravelerProfile | null>(null);
-  // "What good looks like" for the opening product view. The talk opens on real
-  // personalization, then resets and builds back up to it. Kept separate from
-  // memoryFacts/travelerProfile on purpose: those stay empty until Phase 4
-  // authorizes the workload, so the ladder still earns its reveal.
-  const [previewFacts, setPreviewFacts] = useState<LongTermMemoryFact[]>([]);
-  const [previewProfile, setPreviewProfile] = useState<TravelerProfile | null>(null);
+  const {
+    backendHealth, backendStatus, connectionIssue, connectionRefreshing, refreshConnection,
+    catalog, previewProfile, previewFacts, budgetCeilingPerTravelerCents, budgetUnclear,
+    setBudgetCeiling, setBudgetUnclear, refreshProfile, refreshCatalog,
+  } = useShowcaseConnection(resolvedTravelerId);
   const traveler = useMemo(
     () => travelerIdentity(signedIn, (travelerProfile ?? previewProfile)?.full_name, verifiedTravelerId),
     [signedIn, travelerProfile, previewProfile, verifiedTravelerId],
   );
   const { workspace, setWorkspace } = useTripWorkspace(traveler.id);
   const firstName = firstNameOf(traveler);
-  // Read from the same saved fact the gateway policy reads, so the budget on
-  // screen is the basis Cedar judged rather than a second, unrelated number.
-  const [budgetCeilingPerTravelerCents, setBudgetCeiling] = useState<number | null>(null);
-  const [budgetUnclear, setBudgetUnclear] = useState(false);
   const [memoryEnabled, setMemoryEnabledState] = useState(false);
   const [memoryLoading, setMemoryLoading] = useState(false);
   const memoryReadGeneration = useRef(0);
@@ -536,17 +522,15 @@ export function useMeridianShowcase(): MeridianShowcaseState {
   // applies only to a send of that exact text, so editing the text makes it a read again.
   const pendingLaunch = useRef<{ prompt: string; options: PromptOptions } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [backendStatus, setBackendStatus] = useState<BackendStatus>('checking');
-  const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
-  const [connectionIssue, setConnectionIssue] = useState<string | null>(null);
-  const [connectionRefreshing, setConnectionRefreshing] = useState(false);
-  const connectionController = useRef<AbortController | null>(null);
-  const connectionGeneration = useRef(0);
+  const { tripHolds, rememberOrder } = useBookingReceipts(
+    identityPending ? null : travelerKey.current, setError,
+  );
   // No fallback mode - /showcase is live-Aurora-only. The flag remains in
   // state so existing consumers that read it still type-check, but it stays
   // false for the lifetime of the session.
   const [isFallbackMode] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [workflowRecovery, setWorkflowRecovery] = useState<boolean | null>(null);
   const [workflowStatus, setWorkflowStatus] =
     useState<ChatResponse['workflow_status'] | null>(null);
   const [workflowResumedAfterRestart, setWorkflowResumedAfterRestart] =
@@ -614,64 +598,6 @@ export function useMeridianShowcase(): MeridianShowcaseState {
     };
   }, [clearReplayTimers]);
 
-  // Process health alone cannot prove Aurora access. Re-read the catalog and
-  // opening traveler context together, including after an AWS session expires.
-  // This never enables memory for the first three ladder phases.
-  const refreshConnection = useCallback(async () => {
-    const generation = ++connectionGeneration.current;
-    connectionController.current?.abort();
-    const controller = new AbortController();
-    connectionController.current = controller;
-    setConnectionRefreshing(true);
-    // Scoped profile reads need several service round trips. Keep a deadline,
-    // but allow slower presentation networks to complete a valid read.
-    const timeout = window.setTimeout(() => controller.abort(), 45000);
-    try {
-      const [health, trips, profile] = await Promise.allSettled([
-        fetchHealth<BackendHealth>(controller.signal),
-        fetchProducts(undefined, 50, false, controller.signal),
-        fetchMemoryProfile(CURRENT_TRAVELER, controller.signal),
-      ]);
-      if (!mounted.current || generation !== connectionGeneration.current) return;
-      const serverReady = health.status === 'fulfilled' && healthResponseToStatus(health.value) === 'online';
-      const tripsReady = trips.status === 'fulfilled';
-      const profileReady = profile.status === 'fulfilled';
-      if (health.status === 'fulfilled') setBackendHealth(health.value);
-      if (tripsReady) setCatalog(trips.value);
-      if (profileReady) {
-        setPreviewFacts(memoryResponseToFacts(profile.value));
-        setPreviewProfile(profile.value.profile ?? null);
-        setBudgetCeiling(profile.value.budget_ceiling_per_traveler_cents ?? null);
-        setBudgetUnclear(profile.value.budget_unclear === true);
-      }
-      setBackendStatus(serverReady && tripsReady && profileReady ? 'online' : 'offline');
-      setConnectionIssue(
-        !serverReady ? 'Meridian could not connect to its service.'
-          : !tripsReady && !profileReady ? 'Live trips and traveler details are unavailable.'
-            : !tripsReady ? 'Live trip data is unavailable.'
-              : !profileReady ? 'Traveler details are unavailable.' : null,
-      );
-    } finally {
-      window.clearTimeout(timeout);
-      if (mounted.current && generation === connectionGeneration.current) {
-        connectionController.current = null;
-        setConnectionRefreshing(false);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshConnection();
-    const interval = window.setInterval(() => {
-      if (!document.hidden && !connectionController.current) void refreshConnection();
-    }, 30000);
-    return () => {
-      window.clearInterval(interval);
-      connectionGeneration.current += 1;
-      connectionController.current?.abort();
-    };
-  }, [refreshConnection]);
-
   // The showcase starts with traveler context disconnected. Production makes
   // memory an explicit capability: enabling it performs the real Aurora read,
   // then subsequent chat requests carry memory_enabled=true.
@@ -715,7 +641,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
         setMemoryLoading(false);
       }
     }
-  }, [invalidateMemoryRead]);
+  }, [invalidateMemoryRead, setBudgetCeiling, setBudgetUnclear]);
 
   const replayTrace = useCallback(() => {
     clearReplayTimers();
@@ -790,9 +716,11 @@ export function useMeridianShowcase(): MeridianShowcaseState {
     const known = travelerKey.current !== CURRENT_TRAVELER;
     if (isLoading || (known && document.traveler_id !== travelerKey.current) || !isObserved(document.workflow)) return;
     const saved = document.workflow;
+    if (!saved.conversation_id || saved.conversation_id !== document.active_thread_id) return;
+    if (unresolvedWorkflow.current && unresolvedWorkflow.current !== saved.conversation_id) return;
     unresolvedWorkflow.current = null;
     setAwaitingWorkflow(false);
-    if (!saved.conversation_id || saved.conversation_id !== document.active_thread_id) return;
+    setWorkflowRecovery(saved.recovery ?? null);
     setError(null);
     setMessages([]);
     setSelectedPhaseState(5);
@@ -905,6 +833,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
           setMessages([]);
           setRecommendations([]);
           setTraceSpans([]);
+          setWorkflowRecovery(options?.intent === 'recovery');
           setWorkflowStatus(null);
           setWorkflowResumedAfterRestart(false);
           setWorkflowPlanPackageId(null);
@@ -977,7 +906,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
         if (!isCurrent()) return;
         // One successful chat does not verify the catalog and traveler reads.
         // Only the readiness check may mark all of Meridian's live data ready.
-        if (backendStatus === 'offline' && !connectionController.current) void refreshConnection();
+        if (backendStatus === 'offline' && !connectionRefreshing) void refreshConnection();
         conversationPhaseRef.current = requestPhase;
         applyChatResponse(decorated, response);
         if (phaseOverride === 4) setLatestStreamComplete(true);
@@ -989,11 +918,17 @@ export function useMeridianShowcase(): MeridianShowcaseState {
       } catch (err) {
         if (!isCurrent()) return;
         setMessages(prior => prior.map(message => message.streaming ? { ...message, streaming: false, incomplete: true } : message));
-        if (requestPhase === 5) unresolvedWorkflow.current = workflowThread;
         // A recovery the page stopped waiting for is durable. Unless the server refused the
         // request, it may still be running, and the page reads its saved progress.
         const keepsRunning = requestPhase === 5 && !leavesNoWorker(err);
-        if (keepsRunning) setAwaitingWorkflow(true);
+        if (keepsRunning) {
+          unresolvedWorkflow.current = workflowThread;
+          setAwaitingWorkflow(true);
+        } else if (requestPhase === 5 && !resumeRequested) {
+          clearWorkflowAddress();
+          setConversationId(null);
+          setWorkflowRecovery(null);
+        }
         setError(chatFailureMessage(err, requestPhase, controller.signal.aborted, keepsRunning));
       } finally {
         if (isCurrent()) {
@@ -1004,7 +939,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
         }
       }
     },
-    [applyChatResponse, backendStatus, chatFilters, clearReplayTimers, conversationId, currentPrompt, isLoading, memoryEnabled, memoryLoading, refreshConnection, selectedPhase, travelersCount, ],
+    [applyChatResponse, backendStatus, connectionRefreshing, chatFilters, clearReplayTimers, conversationId, currentPrompt, isLoading, memoryEnabled, memoryLoading, refreshConnection, selectedPhase, travelersCount, ],
   );
 
   const applyPhaseExample = useCallback(
@@ -1085,6 +1020,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
     setIsReplaying(false);
     setConversationId(null);
     setConversationTravelers(null);
+    setWorkflowRecovery(null);
     setWorkflowStatus(null);
     setWorkflowResumedAfterRestart(false);
     setWorkflowPlanPackageId(null);
@@ -1122,49 +1058,6 @@ export function useMeridianShowcase(): MeridianShowcaseState {
     setActionDrawer(null);
   }, []);
 
-  const rememberOrder = useCallback((productId: string, order: TripHold['order']) => {
-    // Display the returned receipt even if storage becomes unavailable later.
-    setTripHolds(prior => [...prior.filter(hold => hold.productId !== productId), { productId, order }]);
-    try {
-      const saved = loadBookingRecovery(travelerKey.current);
-      saved.bookings[productId] = order.order_id;
-      saveBookingRecovery(travelerKey.current, saved);
-    } catch {
-      setError('The receipt was returned, but its reference could not be saved on this device. Keep the booking ID before reloading.');
-    }
-  }, []);
-
-  // Rehydrate receipts from Aurora; browser storage is an address book, never proof.
-  useEffect(() => {
-    const controller = new AbortController();
-    let cancelled = false;
-    const restore = async () => {
-      try {
-        const saved = loadBookingRecovery(travelerKey.current);
-        const intents = Object.values(saved.intents);
-        const productsWithIntent = new Set(intents.map(intent => intent.productId));
-        const reads = [
-          ...intents.map(async intent => ({ productId: intent.productId, response: await readHold(intent, controller.signal) })),
-          ...Object.entries(saved.bookings).filter(([id]) => !productsWithIntent.has(id))
-            .map(async ([productId, id]) => ({ productId, response: await readBooking(id, controller.signal) })),
-        ];
-        const results = await runWithDeadline(() => Promise.allSettled(reads), controller.signal);
-        if (cancelled) return;
-        let unresolved = false;
-        for (const result of results) {
-          if (result.status === 'fulfilled' && result.value.response.order) {
-            rememberOrder(result.value.productId, result.value.response.order);
-          } else unresolved = true;
-        }
-        if (unresolved) setError('A saved booking request still needs reconciliation. Open its trip and retry the same hold to check Aurora before sending it again.');
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Saved bookings could not be read.');
-      }
-    };
-    void restore();
-    return () => { cancelled = true; controller.abort(); };
-  }, [rememberOrder, resolvedTravelerId]);
-
   const holdTrip = useCallback(
     async (product: Product, terms?: HoldQuote) => {
       if (isLoading || holdPending.current || chatController.current) return;
@@ -1196,7 +1089,10 @@ export function useMeridianShowcase(): MeridianShowcaseState {
       let sentIntent: SavedHoldIntent | undefined;
       const showHold = (response: OrderResponse) => {
         if (!mounted.current) return;
-        if (response.order) rememberOrder(product.product_id, response.order);
+        if (response.order) {
+          rememberOrder(product.product_id, response.order);
+          void refreshCatalog();
+        }
         if (generation !== requestGeneration.current) return;
         setMessages(prior => [...prior, { role: 'bot', type: response.order ? 'order' : 'text', text: response.message, order: response.order }]);
         const nextTrace = chatResponseToTraceSpans(
@@ -1285,7 +1181,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
         settleWrite(controller);
       }
     },
-    [isLoading, identityPending, settleWrite, selectedPhase, travelersCount, tripHolds, openTripDetails, rememberOrder],
+    [isLoading, identityPending, settleWrite, selectedPhase, travelersCount, tripHolds, openTripDetails, rememberOrder, refreshCatalog],
   );
 
   const requestBookingConfirmation = useCallback((product: Product) => {
@@ -1300,10 +1196,10 @@ export function useMeridianShowcase(): MeridianShowcaseState {
 
   const confirmTrip = useCallback(
     async (product: Product) => {
+      if (identityPending) { setError(TRAVELER_CONTEXT_MESSAGE); return; }
       const hold = tripHolds.find(item => item.productId === product.product_id);
       if (!hold || isLoading || bookingPending.current) return;
       if (writeController.current) { setError(WRITE_IN_PROGRESS_MESSAGE); return; }
-      if (identityPending) { setError(TRAVELER_CONTEXT_MESSAGE); return; }
       bookingPending.current = true;
       const controller = new AbortController();
       writeController.current = controller;
@@ -1466,7 +1362,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
           fact.key === key ? updated : fact
         )));
       }
-      await refreshConnection();
+      await refreshProfile();
       return true;
     } catch (err) {
       if (!mounted.current) return false;
@@ -1475,7 +1371,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
       setMemoryMutationError(refused ? err.message : 'That preference could not be updated. Try again.');
       return false;
     }
-  }, [memoryFacts, refreshConnection]);
+  }, [memoryFacts, refreshProfile]);
 
   const deleteMemoryPreference = useCallback(async (key: string) => {
     const previous = memoryFacts;
@@ -1485,7 +1381,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
     try {
       await deleteMemoryFact(CURRENT_TRAVELER, key);
       if (!mounted.current) return false;
-      await refreshConnection();
+      await refreshProfile();
       return true;
     } catch {
       if (!mounted.current) return false;
@@ -1493,7 +1389,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
       setMemoryMutationError('That preference could not be removed. Try again.');
       return false;
     }
-  }, [memoryFacts, refreshConnection]);
+  }, [memoryFacts, refreshProfile]);
 
   const clearChat = useCallback(() => {
     // Reset every per-conversation surface back to its empty state. The
@@ -1526,6 +1422,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
     setIsReplaying(false);
     setConversationId(null);
     setConversationTravelers(null);
+    setWorkflowRecovery(null);
     setWorkflowStatus(null);
     setWorkflowResumedAfterRestart(false);
     setWorkflowPlanPackageId(null);
@@ -1607,6 +1504,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
     isFallbackMode,
     conversationId,
     workflowStatus,
+    workflowRecovery,
     workflowResumedAfterRestart,
     workflowPlanPackageId,
     lastPrompt,

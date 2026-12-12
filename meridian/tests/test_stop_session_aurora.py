@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import uuid
 
 import pytest
@@ -11,9 +12,10 @@ from fastapi import HTTPException
 from backend.agentcore.identity import get_agentcore_identity
 from backend.agentcore.workflow_runtime import SessionStop, workflow_session_id
 from backend.agents.phase_05_workflow.graph import snapshot_key
+from backend.agents.phase_05_workflow.snapshot_storage import INSERT_SQL, AuroraSnapshotStorage
 from backend.db.journey_document import assemble_journey_document
 from backend.db.journey_store import bind_thread, claim_execution, create_journey
-from backend.db.rds_data_client import get_rds_data_client
+from backend.db.rds_data_client import RDSDataClient, get_rds_data_client
 from backend.http_auth import HttpPrincipal
 from backend.routers import journeys
 from tests.live_support import delete_unaudited_fixture, record_live_ids
@@ -88,6 +90,45 @@ async def _statuses(thread):
         "SELECT execution_id, status, lease_expires_at FROM journey_executions "
         "WHERE thread_id = %s ORDER BY attempt", (thread,))
     return rows
+
+
+async def test_a_final_save_committing_during_stop_is_read_after_the_lock(
+    journey_with, monkeypatch,
+):
+    make, _ = journey_with
+    journey, thread = await make(status="running", completed=["hold"], graph_status="executing")
+    client = get_rds_data_client()
+    [execution] = await _statuses(thread)
+    final = {"data": {"state": {
+        "execution_order": ["hold", "synthesize"], "status": "completed",
+        "completed_nodes": ["hold", "synthesize"],
+    }}}
+    execute = client.execute
+    lock_requested = asyncio.Event()
+
+    async def observe_lock(sql, *args, **kwargs):
+        if sql == journeys.LOCK_LATEST_EXECUTION_SQL:
+            lock_requested.set()
+        return await execute(sql, *args, **kwargs)
+
+    monkeypatch.setattr(client, "execute", observe_lock)
+    workflow = RDSDataClient(secret_arn=os.environ["AURORA_WORKFLOW_SECRET_ARN"])
+    storage = AuroraSnapshotStorage(
+        workflow, session_id=thread, traveler_id=JORDAN.traveler_id,
+        execution_id=execution["execution_id"],
+    )
+    async with storage._pinned() as tx:
+        inserted = await workflow.execute(
+            INSERT_SQL, (execution["execution_id"], thread, snapshot_key(thread), thread,
+                         JORDAN.traveler_id, "worker", json.dumps(final)), transaction_id=tx,
+        )
+        assert inserted
+        stop = asyncio.create_task(journeys.stop_session(journey, JORDAN, None))
+        await asyncio.wait_for(lock_requested.wait(), timeout=60)
+    result = await stop
+    assert result["stopped_during"] == "finished"
+    assert (await _stop_rows(journey))[0]["last_step"] == "synthesize"
+    assert (await _statuses(thread))[0]["status"] == "succeeded"
 
 
 async def test_a_paused_journey_stops_its_own_session_and_records_it(journey_with):

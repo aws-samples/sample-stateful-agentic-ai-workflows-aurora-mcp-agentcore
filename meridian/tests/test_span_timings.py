@@ -285,7 +285,7 @@ class FakeReadStore:
     async def recall_profile(self, _traveler_id, *, transaction_id):
         return {}
 
-    async def recall_preferences(self, _traveler_id, limit=8, transaction_id=None):
+    async def recall_budget(self, _traveler_id, *, transaction_id):
         return []
 
     async def recall_shown_packages(self, _conversation_id, *, transaction_id):

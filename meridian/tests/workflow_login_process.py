@@ -30,7 +30,7 @@ async def main(thread_id: str, mode: str) -> None:
     print(json.dumps({"current_user": who[0]["u"]}), flush=True)
     runner = build_workflow_runner(
         search_fn=fake_search, availability_fn=fake_availability,
-        gateway_call=GatewayFake(), lease_seconds=15, heartbeat_seconds=3,
+        gateway_call=GatewayFake(journey_id="jrn_live"), lease_seconds=15, heartbeat_seconds=3,
     )
     runner._nodes._prepare_governed_hold = AsyncMock(return_value=("jrn_live", 400000))
     runner._nodes._committed_hold = AsyncMock(return_value=None)

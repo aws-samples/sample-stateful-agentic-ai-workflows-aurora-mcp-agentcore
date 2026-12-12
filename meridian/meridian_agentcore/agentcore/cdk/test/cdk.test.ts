@@ -1,8 +1,17 @@
 import * as cdk from 'aws-cdk-lib';
 import { Template } from 'aws-cdk-lib/assertions';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { AgentCoreStack } from '../lib/cdk-stack';
 
 // Stand-in values for the placeholders scripts/render_agentcore_config.py fills.
@@ -23,6 +32,40 @@ const TEST_VALUES: Record<string, string> = {
 const PROJECT_ROOT = resolve(__dirname, '../../..');
 const originalInitCwd = process.env.INIT_CWD;
 let testProjectRoot: string;
+
+// Each spec uses a different temporary project, with the same read-only Runtime sources.
+// Keep the real packager and CDK asset staging. Reuse the zip only within this Jest suite.
+// The pinned CDK exposes the synchronous packager through its internal lib directory.
+function shareRuntimeArchives() {
+  type Packaging = typeof import('@aws/agentcore-cdk/dist/lib/packaging');
+  const packaging = jest.requireActual<Packaging>(
+    join(dirname(require.resolve('@aws/agentcore-cdk')), 'lib/packaging')
+  );
+  const pack = packaging.packCodeZipSync;
+  const archives = new Map<string, ReturnType<typeof pack>>();
+  return jest.spyOn(packaging, 'packCodeZipSync').mockImplementation((config, options) => {
+    if (!options?.projectRoot || !['MeridianWorkflow', 'MeridianConcierge'].includes(config.name)) {
+      return pack(config, options);
+    }
+    const { projectRoot, srcDir, pyprojectPath, pythonPlatform, agentName } = options;
+    const key = JSON.stringify([
+      config.name,
+      config.runtimeVersion,
+      realpathSync(projectRoot),
+      srcDir,
+      pyprojectPath,
+      pythonPlatform,
+      agentName,
+    ]);
+    const cached = archives.get(key);
+    if (cached) return cached;
+    const result = pack(config, options);
+    archives.set(key, result);
+    return result;
+  });
+}
+
+const runtimePackaging = shareRuntimeArchives();
 
 function renderTemplate(): Record<string, any> {
   const template = readFileSync(join(PROJECT_ROOT, 'agentcore', 'agentcore.template.json'), 'utf8');
@@ -55,6 +98,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
+  runtimePackaging.mockRestore();
   if (originalInitCwd === undefined) delete process.env.INIT_CWD;
   else process.env.INIT_CWD = originalInitCwd;
   rmSync(testProjectRoot, { recursive: true, force: true });
@@ -130,6 +174,15 @@ test('AgentCoreStack synthesizes the Meridian specification template', () => {
 
 type Resource = { Type: string; Properties: Record<string, any> };
 type Spec = Record<string, any>;
+
+test('IAM and JWT synthesis package each unchanged Runtime only once', () => {
+  synthesize('iam', renderTemplate());
+  synthesize('jwt', jwtSpec());
+  const archives = readdirSync(tmpdir());
+  for (const runtime of ['MeridianConcierge', 'MeridianWorkflow']) {
+    expect(archives.filter(name => name.startsWith(runtime + '-') && name.endsWith('.zip'))).toHaveLength(1);
+  }
+});
 
 const synthesized = new Map<string, Record<string, any>>();
 

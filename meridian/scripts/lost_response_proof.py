@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from functools import partial
 import json
 from pathlib import Path
 import sys
@@ -48,12 +49,12 @@ from backend.agents.phase_05_workflow.service import workflow_store_status  # no
 EXPECTED_LOSS_EXIT = 75
 
 
-def drop_committed_hold_reply(call_tool):
+def drop_committed_hold_reply(call_tool, *, journey_id: str):
     """Keep the real side effect; discard its acknowledgement at the worker."""
     def wrapped(name, arguments):
         response = call_tool(name, arguments)
         if name == HOLD_TOOL:
-            observed = place_governed_hold(lambda *_: response, arguments)
+            observed = place_governed_hold(lambda *_: response, arguments, journey_id=journey_id)
             if observed.placed and observed.hold.get("status") == "held":
                 print(json.dumps({
                     "event": "reply_lost",
@@ -79,14 +80,15 @@ async def worker(thread_id: str) -> int:
     try:
         # The traveler's resume is what confirms the hold.
         await _run_workflow(
-            thread_id, resume=True, gateway_wrapper=drop_committed_hold_reply,
+            thread_id, resume=True,
+            gateway_wrapper=partial(drop_committed_hold_reply, journey_id=paused["journey_id"]),
         )
     except HoldOutcomeUnknown:
         return EXPECTED_LOSS_EXIT
     return 1  # No injected loss, or the workflow incorrectly swallowed it.
 
 
-def check_denials(intent: dict, thread_id: str) -> None:
+def check_denials(intent: dict, thread_id: str, journey_id: str) -> None:
     """Use the existing request identity so a failed denial cannot add a hold."""
     gateway = AgentCoreGatewayAdapter()
     arguments = hold_arguments(
@@ -98,7 +100,9 @@ def check_denials(intent: dict, thread_id: str) -> None:
         ("unconfirmed", {"travelerConfirmed": False}),
         ("over budget", {"budgetCeilingCents": 1}),
     ):
-        result = place_governed_hold(gateway.call_tool, {**arguments, **changes})
+        result = place_governed_hold(
+            gateway.call_tool, {**arguments, **changes}, journey_id=journey_id,
+        )
         if result.policy_decision != "deny" or result.placed:
             raise AssertionError(f"{label}: expected a Cedar denial, got {result}")
         say("Cedar", f"{label}: denied by Gateway policy")
@@ -187,7 +191,7 @@ async def _rehearse(client, env: dict, journey_id: str, thread_id: str,
         if values.get("hold_id") or intent["booking_id"] != before[0]["booking_id"]:
             raise AssertionError("Expected the prepared intent without a hold acknowledgement")
         say("loss", "Aurora has the hold; the worker snapshot has only the prepared intent")
-        await asyncio.to_thread(check_denials, intent, thread_id)
+        await asyncio.to_thread(check_denials, intent, thread_id, journey_id)
 
         result = await run_takeover(thread_id, worker_login)
         after = await _holds_for(client, journey_id)

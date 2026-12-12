@@ -7,7 +7,7 @@ import pytest
 from backend.activity import create_activity
 from backend.agents.phase_05_workflow.runner import SNAPSHOT_PREFIX
 from backend.agents.phase_05_workflow.state import SNAPSHOT_STORE
-from backend.routers.chat import _is_workflow_resume_query
+from backend.routers.chat_suggestions import is_workflow_resume_query
 from tests.test_workflow_runner import World, command
 
 TITLE = re.compile(
@@ -75,7 +75,7 @@ async def test_status_spans_carry_the_snapshot_durable_field():
     ],
 )
 def test_the_resume_query_accepts_the_new_and_the_old_prompt(prompt):
-    assert _is_workflow_resume_query(prompt)
+    assert is_workflow_resume_query(prompt)
 
 
 def test_create_activity_takes_everything_after_the_type_by_keyword():

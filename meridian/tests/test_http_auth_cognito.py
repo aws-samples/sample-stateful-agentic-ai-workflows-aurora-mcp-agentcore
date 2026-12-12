@@ -305,6 +305,9 @@ def test_a_token_only_in_the_query_string_is_not_a_credential(key, cognito, monk
 
 
 class _MemoryStore:
+    async def recall_budget(self, traveler_id, *, transaction_id):
+        return []
+
     def __init__(self):
         self.read_for = []
 

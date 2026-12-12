@@ -27,10 +27,12 @@ MERIDIAN = Path(__file__).resolve().parents[1]
 TRAVELER = "trv_meridian_demo"
 
 
-async def turn(thread_id: str, mode: str, session_id: str) -> list[dict]:
+async def turn(
+    thread_id: str, mode: str, session_id: str, *, recall: str | None = None,
+) -> list[dict]:
     payload = {"event": "workflow_turn", "mode": mode, "thread_id": thread_id,
-               "traveler_id": TRAVELER, "query": QUERY, "travelers_count": 2}
-    if mode == "start":
+               "traveler_id": TRAVELER, "query": recall or QUERY, "travelers_count": 2}
+    if mode == "start" and recall is None:
         payload["intent"] = "recovery"  # only a typed recovery intent starts the hold workflow
     child = await asyncio.create_subprocess_exec(
         sys.executable, "-m", "tests.workflow_runtime_process", json.dumps(payload), session_id,

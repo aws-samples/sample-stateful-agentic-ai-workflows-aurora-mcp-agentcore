@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from backend.agents.phase_05_workflow.governed_hold import HOLD_TOOL, HoldOutcomeUnknown
+from backend.agents.phase_05_workflow.memory_recall import RecallContext
 from backend.agents.phase_05_workflow.nodes import WorkflowNodes
 from backend.agents.phase_05_workflow.state import SNAPSHOT_STORE
 from backend.db.journey_store import ExecutionLeaseLostError
@@ -51,7 +52,8 @@ async def test_search_saves_packages_as_plain_dicts_and_announces_the_snapshot(n
 
 async def test_memory_recall_returns_json_ready_packages(nodes):
     product = type("Product", (), {"model_dump": lambda self, **kwargs: {"product_id": "pkg_x"}})()
-    nodes.memory_recall_fn = AsyncMock(return_value=([product], []))
+    nodes.memory_recall_fn = AsyncMock(return_value=RecallContext("Recall my trip", 3, []))
+    nodes.search_fn = AsyncMock(return_value=([product], []))
     out = await nodes.memory_recall({"query": "Recall my trip", "activities": []})
     assert out["packages"] == [{"product_id": "pkg_x"}]
 
@@ -379,7 +381,7 @@ async def test_release_hold_declines_without_touching_aurora(monkeypatch, nodes,
 
 
 async def _recall_with_a_function(query, *args, **kwargs):
-    return [], []
+    return RecallContext(query, 0, [])
 
 
 def _snapshot_spans(out, prior):

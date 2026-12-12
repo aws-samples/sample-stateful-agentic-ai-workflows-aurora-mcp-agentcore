@@ -87,10 +87,11 @@ class ScopedSessionClient(RDSDataClient):
 
         class Allowed:
             allowed = True
+            audit_id = "authz-test" if write_audit else None
         return Allowed()
 
-    async def _pin_rls_settings(self, tx, traveler_id, agent_type, authorization):
-        return None
+    async def _pin_rls_settings(self, tx, traveler_id, agent_type, authorization, audit_id):
+        assert bool(audit_id) == self.audit_flags[-1]
 
     async def _assume_app_role(self, tx, app_role, allow_unscoped):
         return None

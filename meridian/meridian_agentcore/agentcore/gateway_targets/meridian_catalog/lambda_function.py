@@ -89,21 +89,10 @@ LEXICAL_SQL = """
     )
     SELECT
         package_id,
-        name,
-        operator,
-        price_per_person,
-        description,
-        image_url,
-        trip_type,
-        destination,
-        region,
-        durations,
-        package_places_left(package_id) AS availability,
-        highlights,
         ts_rank(search_vector, q.tsq) AS lexical_score
     FROM trip_packages, q
     WHERE search_vector @@ q.tsq
-    ORDER BY lexical_score DESC
+    ORDER BY lexical_score DESC, package_id
     LIMIT %s
 """
 HYDRATE_SQL = """

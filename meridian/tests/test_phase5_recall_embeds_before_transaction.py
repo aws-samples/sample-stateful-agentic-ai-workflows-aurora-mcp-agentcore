@@ -41,10 +41,6 @@ async def test_the_query_is_embedded_before_the_transaction_and_passed_prepared(
         lambda: SimpleNamespace(authorization_context=lambda: {}),
     )
 
-    async def search(_query, limit=5):
-        return [], []
-
-    monkeypatch.setattr(memory_recall, "retrieval_search", search)
 
     await workflow_memory_recall("beach", traveler_id="trv_x", conversation_id="t1")
 

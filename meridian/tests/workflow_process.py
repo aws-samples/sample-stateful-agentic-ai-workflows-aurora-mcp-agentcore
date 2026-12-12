@@ -24,7 +24,7 @@ QUERY = "My flight was canceled. Rework my Tokyo trip and check availability."
 async def main(thread_id: str, mode: str) -> None:
     runner = build_workflow_runner(
         search_fn=fake_search, availability_fn=fake_availability,
-        gateway_call=GatewayFake(), lease_seconds=15, heartbeat_seconds=3,
+        gateway_call=GatewayFake(journey_id="jrn_live"), lease_seconds=15, heartbeat_seconds=3,
         pause_after="hold" if mode == "hold" else None,
     )
     runner._nodes._prepare_governed_hold = AsyncMock(return_value=("jrn_live", 400000))

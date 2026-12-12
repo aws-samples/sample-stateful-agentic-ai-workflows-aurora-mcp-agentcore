@@ -14,6 +14,8 @@ import json
 import logging
 import re
 from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Dict, Optional, Tuple
 
 # The Gateway's request interceptor answers a call whose caller has no usable traveler with a tool
@@ -202,13 +204,78 @@ def target_error(code: Any) -> str:
     return code if known else TARGET_ERROR
 
 
-def place_governed_hold(call_tool: Callable[[str, Dict[str, Any]], Dict[str, Any]],
-                        arguments: Dict[str, Any]) -> GovernedHold:
+def _consistent_times(hold: Dict[str, Any]) -> bool:
+    """Compare the persisted times on the database clock, including lapsed replays."""
+    try:
+        created, observed, expires = (
+            datetime.fromisoformat(hold[key]) for key in ("createdAt", "observedAt", "expiresAt")
+        )
+    except (KeyError, TypeError, ValueError):
+        return False
+    if any(value.tzinfo is None for value in (created, observed, expires)):
+        return False
+    if created > observed or created >= expires:
+        return False
+    status = hold.get("status")
+    if status == "held":
+        return observed < expires
+    if hold.get("replayed") is not True:
+        return False
+    return status in ("confirmed", "released") or (status == "expired" and observed >= expires)
+
+
+def _matches_request(hold: Dict[str, Any], args: Dict[str, Any], journey_id: str) -> bool:
+    try:
+        expected = {
+            "bookingId": args["bookingId"], "holdRequestId": args["holdRequestId"],
+            "journeyId": journey_id, "packageId": args["packageId"].strip(),
+            "duration": " ".join(args["duration"].split()),
+        }
+        total = Decimal(str(hold["totalAmount"]))
+        price_matches = total.is_finite() and total == Decimal(args["totalCents"]).scaleb(-2)
+    except (KeyError, InvalidOperation, TypeError, AttributeError):
+        return False
+    return (
+        all(value and hold.get(key) == value for key, value in expected.items())
+        and type(hold.get("travelers")) is int
+        and hold["travelers"] == args.get("travelers")
+        and price_matches
+    )
+
+
+def _hold_result(
+    payload: Dict[str, Any], arguments: Dict[str, Any], journey_id: str,
+) -> GovernedHold:
+    hold = payload.get("hold")
+    governance = payload.get("governance", {})
+    code = payload.get("error")
+    if not isinstance(governance, dict):
+        return GovernedHold(None, {}, UNREADABLE_RESULT, None)
+    if code is not None and hold is None:
+        log_detail(HOLD_TOOL, str(code))
+        return GovernedHold(None, governance, target_error(code), "allow")
+    if (
+        code is None and isinstance(hold, dict)
+        and governance.get("allowed", True) is True
+        and governance.get("decision", "allow") == "allow"
+        and isinstance(hold.get("replayed"), bool)
+        and _matches_request(hold, arguments, journey_id)
+        and _consistent_times(hold)
+    ):
+        return GovernedHold(hold, governance, None, "allow")
+    return GovernedHold(None, {}, UNREADABLE_RESULT, None)
+
+
+def place_governed_hold(
+    call_tool: Callable[[str, Dict[str, Any]], Dict[str, Any]],
+    arguments: Dict[str, Any], *, journey_id: str = "",
+) -> GovernedHold:
     """Call the gateway hold tool and normalise what came back.
 
     Args:
         call_tool: ``(tool_name, arguments) -> MCP tools/call response`` (JSON-RPC dict).
         arguments: From :func:`hold_arguments`.
+        journey_id: The resolved journey for the thread. Required to accept a receipt.
 
     Returns:
         A GovernedHold. ``error`` is the Lambda's named business error, the Cedar
@@ -232,11 +299,7 @@ def place_governed_hold(call_tool: Callable[[str, Dict[str, Any]], Dict[str, Any
         return GovernedHold(None, {}, UNREADABLE_RESULT, None)
     if not isinstance(payload, dict):
         return GovernedHold(None, {}, UNREADABLE_RESULT, None)
-    code = payload.get("error")
-    if code is not None:
-        log_detail(HOLD_TOOL, str(code))
-        return GovernedHold(None, payload.get("governance") or {}, target_error(code), "allow")
-    return GovernedHold(payload.get("hold"), payload.get("governance") or {}, None, "allow")
+    return _hold_result(payload, arguments, journey_id)
 
 
 @dataclass(frozen=True)

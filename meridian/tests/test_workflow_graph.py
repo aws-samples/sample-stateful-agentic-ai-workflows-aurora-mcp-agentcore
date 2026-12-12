@@ -25,6 +25,7 @@ from backend.agents.phase_05_workflow.graph import (
     run_task,
     snapshot_key,
 )
+from backend.agents.phase_05_workflow.memory_recall import RecallContext
 from backend.agents.phase_05_workflow.nodes import WorkflowNodes
 from backend.prompt_ladder import PROMPT_LADDER
 from tests.phase5_support import GatewayFake, fake_availability, fake_search
@@ -103,7 +104,7 @@ def answers_for(snapshot):
 async def test_non_recovery_routes_match_the_langgraph_workflow(query, route):
     harness = Harness()
     nodes = WorkflowNodes(
-        fake_search, fake_availability, AsyncMock(return_value=([], [])),
+        fake_search, fake_availability, AsyncMock(return_value=RecallContext(query, 0, [])),
         gateway_call=harness.gateway,
     )
     graph = harness.graph("t1", nodes=nodes)

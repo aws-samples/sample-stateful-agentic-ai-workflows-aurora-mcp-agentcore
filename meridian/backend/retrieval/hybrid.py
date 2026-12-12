@@ -68,26 +68,15 @@ LEXICAL_SQL = """
     )
     SELECT
         package_id,
-        name,
-        operator,
-        price_per_person,
-        description,
-        image_url,
-        trip_type,
-        destination,
-        region,
-        durations,
-        package_places_left(package_id) AS availability,
-        highlights,
         ts_rank(search_vector, q.tsq) AS lexical_score
     FROM trip_packages, q
     WHERE search_vector @@ q.tsq
-    ORDER BY lexical_score DESC
+    ORDER BY lexical_score DESC, package_id
     LIMIT %s
 """
 
-# The semantic function returns a compact ranking shape. Joining every merged candidate to the
-# catalog gives semantic-only hits the same card facts and places left that lexical hits carry.
+# Both arms supply candidate ids and scores. Read card details and places left once
+# per unique package after merging the two rankings.
 HYDRATE_SQL = """
     SELECT package_id, name, operator, price_per_person, description, image_url,
            trip_type, destination, region, durations,

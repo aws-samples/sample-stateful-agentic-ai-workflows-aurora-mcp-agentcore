@@ -1233,7 +1233,7 @@ def test_release_hold_with_a_valid_lease_claims_it_before_reading_or_writing(con
     assert result["release"]["status"] == "released"
     assert api.tx == ["begin", "commit"]
     [(claim_sql, claim_params)] = _executed(api, "FROM journey_executions")
-    assert "lease_expires_at > CURRENT_TIMESTAMP FOR UPDATE" in claim_sql
+    assert claim_sql.index("FOR UPDATE") < claim_sql.index("lease_expires_at > clock_timestamp()")
     assert claim_params == {"e": "exe_1"}
     order = ("FROM journey_executions", "FROM hold_requests hr", "FROM release_courtesy_hold")
     marks = [next(i for i, sql in enumerate(api.statements) if marker in sql) for marker in order]
@@ -1261,10 +1261,11 @@ def test_release_hold_without_an_execution_id_checks_the_journeys_lease_and_clai
     result = _release(api, monkeypatch)
     assert result["release"]["status"] == "released"
     [(lease_sql, lease_params)] = _executed(api, "FROM journey_executions")
-    assert "status = 'running' AND lease_expires_at > CURRENT_TIMESTAMP" in lease_sql
+    assert "status = 'running' AND lease_expires_at > clock_timestamp()" in lease_sql
     assert "FOR UPDATE" not in lease_sql and lease_params == {"j": "jrn_1"}
     assert not any("app.execution_id" in sql for sql in api.statements)
-    order = ("FROM hold_requests hr", "FROM journey_executions", "FROM release_courtesy_hold")
+    order = ("FROM hold_requests hr", "pg_advisory_xact_lock(hashtextextended(:j, 1))",
+             "FROM journey_executions", "FROM release_courtesy_hold")
     marks = [next(i for i, sql in enumerate(api.statements) if marker in sql) for marker in order]
     assert marks == sorted(marks), "the lease check follows the ownership read and precedes the update"
 

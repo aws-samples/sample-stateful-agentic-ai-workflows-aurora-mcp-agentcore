@@ -61,6 +61,14 @@ async def test_the_owner_may_update_only_the_status_and_confirmation_time():
     assert {r["column_name"] for r in rows} == {"status", "confirmed_at"}
 
 
+async def test_the_catalog_lock_grant_is_limited_to_the_generated_search_column():
+    rows = await get_rds_data_client().execute(
+        "SELECT attname::text AS name, attgenerated::text AS generated FROM pg_attribute "
+        "WHERE attrelid='trip_packages'::regclass AND attnum>0 AND NOT attisdropped "
+        "AND has_column_privilege(%s, attrelid, attnum, 'UPDATE')", (OWNER,))
+    assert rows == [{"name": "search_vector", "generated": "s"}]
+
+
 async def test_rls_refuses_a_booking_for_a_traveler_outside_the_scope():
     client = get_rds_data_client()
     with pytest.raises(Exception, match="row-level security"):

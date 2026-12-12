@@ -410,11 +410,28 @@ async def test_authorization_comes_from_the_audit_trail_not_the_current_caller(
 
 
 async def test_authorization_evidence_is_the_decision_that_admitted_the_run(
-    journey: Fixture,
+    journey: Fixture, monkeypatch,
 ) -> None:
-    """Each read writes its own allow row; the evidence must not move with them."""
+    """Insert another allow after the grant check but before the execution starts."""
+    decisions = []
+    authorize = journey.client.check_traveler_authorization
+
+    async def capture(*args, **kwargs):
+        decision = await authorize(*args, **kwargs)
+        decisions.append(decision.audit_id)
+        return decision
+
+    monkeypatch.setattr(journey.client, "check_traveler_authorization", capture)
+    async with journey.scoped() as tx:
+        async with journey.scoped():
+            pass
+        claim = await claim_execution(
+            ScopedDb(journey.client, tx), journey.journey_id, journey.thread_id, "worker",
+        )
+    assert claim.claimed and decisions[0] and decisions[0] != decisions[1]
     first = await _document(journey)
     second = await _document(journey)
     assert second["authorization"]["status"] == "observed"
+    assert first["authorization"]["audit_id"] == decisions[0]
     assert second["authorization"]["audit_id"] == first["authorization"]["audit_id"]
     assert second["authorization"]["observed_at"] < first["observed_at"]

@@ -69,9 +69,8 @@ class FakeStore:
         self.events.append("aurora:shortlist")
         return [{"package_id": "TKY-001", "name": "Tokyo Indie Walk"}]
 
-    async def recall_preferences(self, _traveler_id, limit=8, transaction_id=None):
+    async def recall_budget(self, _traveler_id, *, transaction_id):
         assert transaction_id == self.db.active_tx
-        assert limit >= 20, "the budget ceiling must see every fact, not the top eight"
         self.events.append("aurora:budget-facts")
         return [
             {"key": "home_airport", "value": "JFK", "source": "profile", "confidence": 1.0},
@@ -203,7 +202,8 @@ def test_production_turn_releases_transactions_before_the_runtime_call(monkeypat
     assert packages[0].package_id == "pkg-1"
     assert packages[0].similarity == 0.9
     assert packages[0].availability == {"7 nights": 4}
-    assert facts[1]["key"] == "budget"
+    assert facts[1]["key"] == "budget_cap"
+    assert facts[1]["value"] == "$3,200"
     # The read unit, the audit unit and the memory unit.
     assert agent.db.tx_count == 3
     read_commit = events.index("tx-1:commit")
@@ -218,6 +218,8 @@ def test_production_turn_releases_transactions_before_the_runtime_call(monkeypat
     assert "Saved budget cap: $3,200.00 per traveler." in args[3]
     assert "Whole-party policy ceiling: $6,400.00." in args[3]
     assert events.index("aurora:budget-facts") < events.index("tx-1:commit")
+    assert events.count("embed:search_document") == 1
+    assert events.index("embed:search_document") < events.index("tx-3:open")
     assert "hold_confirmed" not in kwargs
     titles = [entry.title for entry in activities]
     assert "AgentCore Gateway: tools/call → hybrid_trip_search" in titles

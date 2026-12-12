@@ -2,6 +2,7 @@ import type { JourneyDocument } from '../../journey/types';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMeridianShowcase } from '../useMeridianShowcase';
+import { deriveRecoveryStage } from '../../lib/recoveryState';
 import { ApiError } from '../../../api/request';
 import { deleteMemoryFact, fetchHealth, fetchMemoryProfile, fetchProducts, processOrder, readHold, readBooking, sendChatMessage, updateMemoryFact } from '../../../api/client';
 
@@ -374,16 +375,27 @@ it.each(['Resume workflow from the saved step', 'Resume workflow from snapshot']
   const document = {
     traveler_id: 'trv_meridian_demo', active_thread_id: 'saved-thread',
     workflow: { status: 'observed', source: 'snapshot', conversation_id: 'saved-thread',
-      query: 'My Tokyo flight was canceled. Rework the trip.', message: 'Shortlist saved.',
+      query: 'I need a different way to Tokyo.', message: 'Shortlist saved.', recovery: true,
       workflow_status: 'paused', next_nodes: ['availability'], activities: [], travelers_count: 3 },
     recommendations: { status: 'observed', source: 'snapshot', items: [] },
   } as unknown as JourneyDocument;
   act(() => result.current.restoreJourney(document));
   expect(result.current.selectedPhase).toBe(5);
   expect(result.current.workflowStatus).toBe('paused');
+  expect(deriveRecoveryStage(result.current)).toBe('saved');
   expect(result.current.travelersCount).toBe(3);
   await act(async () => { await result.current.submitPrompt(prompt); });
   expect(sendChatMessage).toHaveBeenLastCalledWith(expect.objectContaining({ resume: true, conversation_id: 'saved-thread', travelers_count: 3 }), expect.any(AbortSignal), expect.any(Function), expect.any(Function));
+});
+
+it('does not treat a read-only search mentioning a canceled flight as a recovery', async () => {
+  vi.mocked(sendChatMessage).mockResolvedValueOnce({
+    message: 'Trips.', activities: [], conversation_id: 'phase5-thread', workflow_status: 'complete',
+  });
+  const { result } = renderHook(() => useMeridianShowcase());
+  await waitFor(() => expect(result.current.previewProfile).not.toBeNull());
+  await act(async () => { await result.current.submitPrompt('My flight was canceled.', 5); });
+  expect(deriveRecoveryStage(result.current)).toBe('action');
 });
 
 it('keeps the ranking and opens the package the recovery holds, not the top-ranked one', async () => {
@@ -449,6 +461,51 @@ const healthyService = {
 };
 
 describe('Live connection readiness', () => {
+  it('checks health while idle, bounds catalog age and reads traveler context on focus', async () => {
+    vi.useFakeTimers();
+    vi.mocked(fetchHealth).mockResolvedValue(healthyService);
+    const { unmount } = renderHook(() => useMeridianShowcase());
+    try {
+      await act(async () => { await vi.advanceTimersByTimeAsync(4 * 60_000); });
+      expect(fetchMemoryProfile).toHaveBeenCalledTimes(1);
+      expect(fetchProducts).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(fetchHealth).mock.calls.length).toBeGreaterThan(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(fetchProducts).toHaveBeenCalledTimes(2);
+      expect(fetchMemoryProfile).toHaveBeenCalledTimes(1);
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      expect(fetchMemoryProfile).toHaveBeenCalledTimes(2);
+      expect(fetchProducts).toHaveBeenCalledTimes(2);
+      unmount();
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      expect(fetchMemoryProfile).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('pauses idle checks in a hidden tab and refreshes once when returning', async () => {
+    vi.useFakeTimers();
+    vi.mocked(fetchHealth).mockResolvedValue(healthyService);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const { unmount } = renderHook(() => useMeridianShowcase());
+    try {
+      await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
+      expect(fetchHealth).toHaveBeenCalledTimes(1);
+      hidden.mockReturnValue(false);
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        window.dispatchEvent(new Event('focus'));
+      });
+      expect(fetchMemoryProfile).toHaveBeenCalledTimes(2);
+      expect(fetchProducts).toHaveBeenCalledTimes(2);
+    } finally {
+      hidden.mockRestore();
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it('does not let a successful SQL reply hide an unavailable traveler read', async () => {
     vi.mocked(fetchHealth).mockResolvedValue(healthyService);
     vi.mocked(fetchMemoryProfile).mockRejectedValue(new Error('Traveler read unavailable'));

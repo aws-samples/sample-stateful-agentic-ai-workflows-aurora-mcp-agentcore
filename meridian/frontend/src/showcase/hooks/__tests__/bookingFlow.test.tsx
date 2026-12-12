@@ -1,8 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMeridianShowcase } from '../useMeridianShowcase';
+import { selectReceipt } from '../useBookingReceipts';
 import { confirmBooking, fetchHealth, fetchMemoryProfile, fetchProducts, processOrder, readHold, readBooking, sendChatMessage } from '../../../api/client';
 import { ApiError } from '../../../api/request';
+import { holdIntentKey, loadBookingRecovery, saveBookingRecovery } from '../../lib/bookingRecovery';
 
 vi.mock('../../../api/client', () => ({
   fetchHealth: vi.fn(), fetchMemoryProfile: vi.fn(), fetchProducts: vi.fn(), sendChatMessage: vi.fn(),
@@ -139,6 +141,84 @@ it('preserves an unacknowledged hold identity through a full hook remount', asyn
   expect(vi.mocked(processOrder).mock.calls[1][0].conversation_id).toBe(intent);
   expect(readHold).toHaveBeenCalledWith(expect.objectContaining({ conversationId: intent }), expect.any(AbortSignal));
   expect(second.result.current.tripHolds[0].order.order_id).toBe('HLD-9');
+});
+
+const previousIntent = {
+  productId: tokyo.product_id, duration: '5 nights', quantity: 2, conversationId: 'previous',
+};
+const previousKey = holdIntentKey(tokyo.product_id, '5 nights', 2);
+const expired = {
+  ...held, order_id: 'old', status: 'expired', hold_expires_at: '2020-01-01T00:00:00Z',
+};
+
+it('resolves by id and state before using creation time, independent of read order', () => {
+  const productId = tokyo.product_id;
+  const older = { ...held, order_id: 'older', hold_created_at: '2026-08-01T00:00:00Z' };
+  const latest = { ...held, hold_created_at: '2026-08-02T00:00:00Z' };
+  const reads = [{ productId, order: latest }, { productId, order: older }];
+  expect(selectReceipt(reads).order).toEqual(latest);
+  expect(selectReceipt([...reads].reverse()).order).toEqual(latest);
+  const confirmed = { ...older, status: 'confirmed' };
+  expect(selectReceipt([...reads, { productId, order: confirmed }]).order).toEqual(confirmed);
+});
+
+it('refuses to restore a response for a different product or booking identity', () => {
+  const productId = tokyo.product_id;
+  expect(selectReceipt([{ productId, bookingId: 'other', order: held }], 'other').order).toBeUndefined();
+  expect(selectReceipt([{ productId: 'other', order: held }]).order).toBeUndefined();
+});
+
+it('does not overwrite a confirmed reference another tab saved during readback', async () => {
+  saveBookingRecovery('me', { bookings: { [tokyo.product_id]: 'old' }, intents: {} });
+  let answer!: (response: Awaited<ReturnType<typeof readBooking>>) => void;
+  vi.mocked(readBooking).mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+  const { result } = renderHook(() => useMeridianShowcase());
+  await waitFor(() => expect(result.current.catalog).toHaveLength(1));
+  saveBookingRecovery('me', { bookings: { [tokyo.product_id]: 'new' }, intents: {} });
+  await act(async () => { answer({ message: 'Expired.', activities: [], order: expired }); });
+  expect(loadBookingRecovery('me').bookings[tokyo.product_id]).toBe('new');
+  expect(result.current.tripHolds).toEqual([]);
+});
+
+it.each(['confirmed', 'held'])('keeps a %s workflow booking over a stale direct intent', async status => {
+  saveBookingRecovery('me', {
+    bookings: { [tokyo.product_id]: held.order_id }, intents: { [previousKey]: previousIntent },
+  });
+  vi.mocked(readHold).mockResolvedValue({ message: 'Expired.', order: expired, activities: [] });
+  vi.mocked(readBooking).mockResolvedValue({ message: 'Current.', order: { ...held, status }, activities: [] });
+  const { result } = renderHook(() => useMeridianShowcase());
+  await waitFor(() => expect(result.current.tripHolds).toHaveLength(1));
+  expect(readBooking).toHaveBeenCalledWith(held.order_id, expect.any(AbortSignal));
+  expect(result.current.tripHolds[0].order).toMatchObject({ order_id: held.order_id, status });
+  expect(loadBookingRecovery('me')).toEqual({ bookings: { [tokyo.product_id]: held.order_id }, intents: {} });
+  expect(processOrder).not.toHaveBeenCalled();
+});
+
+it('keeps a saved booking id if its read failed and another receipt has expired', async () => {
+  saveBookingRecovery('me', {
+    bookings: { [tokyo.product_id]: held.order_id }, intents: { [previousKey]: previousIntent },
+  });
+  vi.mocked(readHold).mockResolvedValue({ message: 'Expired.', order: expired, activities: [] });
+  vi.mocked(readBooking).mockRejectedValueOnce(new Error('Read interrupted'));
+  const { result } = renderHook(() => useMeridianShowcase());
+  await waitFor(() => expect(result.current.error).toMatch(/reconciliation/));
+  expect(loadBookingRecovery('me').bookings[tokyo.product_id]).toBe(held.order_id);
+  expect(result.current.tripHolds).toHaveLength(0);
+});
+
+it('does not replace a workflow receipt adopted while the original read was in flight', async () => {
+  saveBookingRecovery('me', { bookings: {}, intents: { [previousKey]: previousIntent } });
+  let answer!: (response: Awaited<ReturnType<typeof readHold>>) => void;
+  vi.mocked(readHold).mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+  const { result } = renderHook(() => useMeridianShowcase());
+  await waitFor(() => expect(result.current.catalog).toHaveLength(1));
+  act(() => { result.current.adoptJourneyHold({
+    booking_id: 'new', package_id: 'CTY-002', duration: '3 nights', travelers_count: 2,
+    unit_price: '2000.00', total_amount: '4000.00', hold_expires_at: held.hold_expires_at, status: 'held',
+  }); });
+  await act(async () => { answer({ message: 'Expired.', activities: [], order: expired }); });
+  expect(result.current.tripHolds[0].order.order_id).toBe('new');
+  expect(loadBookingRecovery('me').bookings[tokyo.product_id]).toBe('new');
 });
 
 it('recovers a committed hold on reload without another write', async () => {

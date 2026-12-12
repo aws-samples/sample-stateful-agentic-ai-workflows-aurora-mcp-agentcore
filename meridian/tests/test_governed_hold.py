@@ -74,11 +74,20 @@ def test_a_placed_hold_comes_back_with_its_receipt_and_governance():
     def call_tool(name, arguments):
         calls.append((name, arguments))
         return _response({"hold": {"bookingId": "HLD-ABC123", "status": "held", "replayed": True,
+                                   "holdRequestId": "hrq_abc123", "journeyId": "jrn_123",
+                                   "packageId": "TKY-003", "duration": "3 nights",
+                                   "travelers": 2, "totalAmount": "3898.00",
+                                   "createdAt": "2026-09-10 12:00:00+00",
+                                   "observedAt": "2026-09-10 12:10:00+00",
                                    "expiresAt": "2026-09-10 12:15:00+00"},
                           "governance": {"subject": "AROA1", "decision": "allow"},
                           "summary": "Replayed"})
 
-    outcome = place_governed_hold(call_tool, {"packageId": "TKY-003"})
+    args = hold_arguments(
+        INTENT, traveler_id="t", journey_ref="j", budget_ceiling_cents=400000,
+        hold_minutes=15, execution_id="e", traveler_confirmed=True,
+    )
+    outcome = place_governed_hold(call_tool, args, journey_id="jrn_123")
     assert calls[0][0] == HOLD_TOOL
     assert outcome.placed and outcome.hold["replayed"] is True
     assert outcome.governance["decision"] == "allow"

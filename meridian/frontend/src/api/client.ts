@@ -4,12 +4,10 @@
 import {
   SESSION_ENDED_MESSAGE,
   STREAM_REFRESHED_MESSAGE,
-  authorizedFetch,
-  endSessionAfterStreamExpiry,
-  refreshAfterStreamExpiry,
+  withAuthorizedRequest,
   requestJson,
 } from './request';
-import { getAccessToken, setBearerOrigin } from '../auth/accessToken';
+import { setBearerOrigin } from '../auth/accessToken';
 import { CURRENT_TRAVELER } from './currentTraveler';
 import {
   SignInRequiredError, TokenExpiredError, readEventStream,
@@ -127,7 +125,7 @@ export async function fetchProduct(productId: string): Promise<Product> {
 
 /**
  * Post a request and read its server-sent events to the terminal one. An HTTP 401 is recovered by
- * authorizedFetch. A token that expires inside the stream is refreshed and the request is sent
+ * the request client. A token that expires inside the stream is refreshed and the request is sent
  * again once, but only if nothing reached the caller yet; after content the turn may have
  * written state, so the person decides whether to resend. A resent hold or booking replays: its
  * request identity is saved on the device and the database dedupes on it.
@@ -136,32 +134,33 @@ async function streamRequest<T extends StreamedResult>(
   path: string, body: unknown, signal: AbortSignal | undefined,
   onEvent: (event: ChatStreamEvent) => void, touch?: () => void,
 ): Promise<T> {
-  for (let attempt = 0; ; attempt += 1) {
-    const response = await authorizedFetch(`${API_BASE}${path}`, {
-      method: 'POST', signal, cache: 'no-store',
-      headers: { ...JSON_HEADERS, Accept: 'text/event-stream' }, body: JSON.stringify(body),
-    });
-    touch?.();
-    const refusedToken = getAccessToken();
-    try {
-      return await readEventStream<T>(response, onEvent, signal, touch);
-    } catch (error) {
-      if (error instanceof SignInRequiredError) {
-        await refreshAfterStreamExpiry(refusedToken);
-        endSessionAfterStreamExpiry();
-        throw new Error(SESSION_ENDED_MESSAGE);
-      }
-      if (!(error instanceof TokenExpiredError)) throw error;
-      if (error.contentDelivered) {
-        void refreshAfterStreamExpiry(refusedToken);
-        throw new Error(STREAM_REFRESHED_MESSAGE);
-      }
-      if (attempt > 0 || !await refreshAfterStreamExpiry(refusedToken)) {
-        endSessionAfterStreamExpiry();
-        throw new Error(SESSION_ENDED_MESSAGE);
+  return withAuthorizedRequest(`${API_BASE}${path}`, {
+    method: 'POST', signal, cache: 'no-store',
+    headers: { ...JSON_HEADERS, Accept: 'text/event-stream' }, body: JSON.stringify(body),
+  }, async request => {
+    for (let attempt = 0; ; attempt += 1) {
+      const response = await request.send();
+      touch?.();
+      try {
+        return await readEventStream<T>(response, onEvent, request.signal, touch);
+      } catch (error) {
+        if (error instanceof SignInRequiredError) {
+          await request.refresh();
+          request.signOut();
+          throw new Error(SESSION_ENDED_MESSAGE);
+        }
+        if (!(error instanceof TokenExpiredError)) throw error;
+        if (error.contentDelivered) {
+          void request.refresh();
+          throw new Error(STREAM_REFRESHED_MESSAGE);
+        }
+        if (attempt > 0 || !await request.refresh()) {
+          request.signOut();
+          throw new Error(SESSION_ENDED_MESSAGE);
+        }
       }
     }
-  }
+  });
 }
 
 /**

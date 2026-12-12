@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
+from botocore.exceptions import ClientError
 
 from backend.agentcore.identity import get_agentcore_identity
 from backend.agents.phase_05_workflow.hold_intent import (
@@ -26,6 +27,7 @@ from backend.agents.phase_05_workflow.nodes import WorkflowNodes
 from backend.db.journey_store import ScopedDb, ensure_journey
 from backend.db.rds_data_client import get_rds_data_client
 from tests.live_support import as_gateway, delete_unaudited_fixture, gateway_login
+from tests.rollback_support import uncommitted_transaction
 
 pytestmark = pytest.mark.database
 
@@ -83,6 +85,54 @@ async def _a_package_with_room(client) -> tuple[str, str, Decimal]:
                     Decimal(str(row["price_per_person"])),
                 )
     pytest.skip("no package in the catalog has two places on any duration")
+
+
+@pytest.mark.parametrize(("unit_delta", "total_delta", "error"), [
+    (1, 1, "hold_price_mismatch"), (0, 1, "hold_total_mismatch"),
+])
+async def test_new_holds_recheck_the_price_and_total_under_the_inventory_lock(
+    unit_delta, total_delta, error,
+):
+    client = get_rds_data_client()
+    package, duration, price = await _a_package_with_room(client)
+    key = f"cost-{uuid.uuid4().hex[:12]}"
+    unit = price + unit_delta
+    fingerprint = fingerprint_terms(normalize_hold_terms(package, duration, 1, unit))
+    expires = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
+    with pytest.raises(ClientError, match=error):
+        async with _gateway_scope() as (login, tx):
+            journey = await ensure_journey(ScopedDb(login, tx), TRAVELER, key, "gateway")
+            await as_gateway(login, tx, HOLD_SQL, (
+                key, TRAVELER, journey, key, fingerprint, package, duration, 1, unit,
+                price + total_delta, expires,
+            ))
+            pytest.fail("A stale quote reached the bookings table")
+    assert await client.execute("SELECT status FROM bookings WHERE booking_id = %s", (key,)) == []
+
+
+async def test_a_concurrent_catalog_writer_prevents_allocating_at_the_old_price():
+    """Take the row lock a price update takes. Neither transaction commits any test data."""
+    client = get_rds_data_client()
+    package, duration, price = await _a_package_with_room(client)
+    key = f"refresh-{uuid.uuid4().hex[:12]}"
+    fingerprint = fingerprint_terms(normalize_hold_terms(package, duration, 1, price))
+    expires = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
+    with pytest.raises(ClientError, match="lock timeout|55P03"):
+        async with _gateway_scope() as (login, tx):
+            journey = await ensure_journey(ScopedDb(login, tx), TRAVELER, key, "gateway")
+            await login.execute("SET LOCAL lock_timeout = '500ms'", transaction_id=tx)
+            async with uncommitted_transaction(client) as writer:
+                rows = await client.execute(
+                    "SELECT package_id FROM trip_packages WHERE package_id = %s FOR NO KEY UPDATE",
+                    (package,), transaction_id=writer,
+                )
+                assert rows
+                await as_gateway(login, tx, HOLD_SQL, (
+                    key, TRAVELER, journey, key, fingerprint, package, duration, 1,
+                    price, price, expires,
+                ))
+                pytest.fail("The hold did not wait for the catalog refresh")
+    assert await client.execute("SELECT status FROM bookings WHERE booking_id = %s", (key,)) == []
 
 
 async def test_one_request_produces_one_hold_however_often_it_runs() -> None:

@@ -23,6 +23,32 @@ from backend.db.embedding_service import get_embedding_service
 DEMO_TRAVELER_ID = "trv_meridian_demo"
 
 
+# Rank each normalized key before applying a display limit. An explicit edit
+# wins even when a seed has a higher confidence or a more recent timestamp.
+_EFFECTIVE_PREFERENCES = r"""
+WITH normalized AS (
+    SELECT preference_type, lower(btrim(preference_key, E' \t\n\r\f\013\u00A0')) AS preference_key,
+           preference_value, confidence, source, last_seen_at, preference_id
+    FROM traveler_preferences
+    WHERE traveler_id = %s
+)
+SELECT preference_type, preference_key, preference_value, confidence, source
+FROM (
+    SELECT DISTINCT ON (preference_key)
+           preference_type, preference_key, preference_value, confidence, source,
+           last_seen_at, preference_id
+    FROM normalized
+    {filter}
+    ORDER BY preference_key, (source = 'traveler_edit') IS TRUE DESC,
+             confidence DESC NULLS LAST, last_seen_at DESC NULLS LAST, preference_id
+) AS effective
+ORDER BY confidence DESC NULLS LAST, last_seen_at DESC NULLS LAST, preference_id
+"""
+PREFERENCES_SQL = _EFFECTIVE_PREFERENCES.format(filter="") + "LIMIT %s"
+BUDGET_SQL = _EFFECTIVE_PREFERENCES.format(filter="""WHERE preference_key IN
+          ('budget_cap', 'budget', 'budget_ceiling', 'budget_range', 'per_person_range')""")
+
+
 def _confidence(stored: Any) -> float:
     """The stored confidence as a float, 0.5 only when none is stored."""
     return 0.5 if stored is None else float(stored)
@@ -180,16 +206,21 @@ class MemoryStore:
         These facts live in Aurora, never in the prompt.
         """
         rows = await self.db.execute(
-            """
-            SELECT preference_type, preference_key, preference_value, confidence, source
-            FROM traveler_preferences
-            WHERE traveler_id = %s
-            ORDER BY confidence DESC NULLS LAST, last_seen_at DESC
-            LIMIT %s
-            """,
-            (traveler_id, limit),
-            transaction_id=transaction_id,
+            PREFERENCES_SQL, (traveler_id, limit), transaction_id=transaction_id,
         )
+        return self._facts(rows)
+
+    async def recall_budget(
+        self, traveler_id: str, *, transaction_id: str,
+    ) -> List[Dict[str, Any]]:
+        """All effective budget keys in the traveler's scope, independent of display rank."""
+        rows = await self.db.execute(
+            BUDGET_SQL, (traveler_id,), transaction_id=transaction_id,
+        )
+        return self._facts(rows)
+
+    @staticmethod
+    def _facts(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         return [
             {
                 "key": row["preference_key"],
@@ -233,6 +264,7 @@ class MemoryStore:
     ) -> Dict[str, Any]:
         """Create or update one explicit traveler preference."""
         await self.ensure_traveler_exists(traveler_id, transaction_id=transaction_id)
+        key = key.strip().lower()
         preference_id = f"pref_{uuid.uuid4().hex[:12]}"
         await self.db.execute(
             """
@@ -269,11 +301,12 @@ class MemoryStore:
     ) -> None:
         """Delete an explicit or learned preference by key for one traveler."""
         await self.db.execute(
-            """
+            r"""
             DELETE FROM traveler_preferences
-            WHERE traveler_id = %s AND preference_key = %s
+            WHERE traveler_id = %s
+              AND lower(btrim(preference_key, E' \t\n\r\f\013\u00A0')) = %s
             """,
-            (traveler_id, key),
+            (traveler_id, key.strip().lower()),
             transaction_id=transaction_id,
         )
 

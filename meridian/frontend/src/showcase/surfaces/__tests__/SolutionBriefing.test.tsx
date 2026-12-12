@@ -5,6 +5,25 @@ import { SolutionBriefing } from '../SolutionBriefing';
 import templateText from '../../../../../meridian_agentcore/agentcore/agentcore.template.json?raw';
 import { POLICIES, TOOLS, toolCounts, toolsHeading } from '../solutionBriefingContent';
 
+function briefingSection(title: string) {
+  const heading = screen.getByText(title);
+  const section = within(heading.closest('details')!);
+  return { heading, section };
+}
+
+function openCapabilities() {
+  const { heading, section } = briefingSection('Build five capabilities');
+  fireEvent.click(heading);
+  const phases = section.getAllByRole('heading', { level: 3, name: /^Phase \d+ -/ });
+  const names = ['Phase 1 - SQL', 'Phase 2 - MCP', 'Phase 3 - Retrieval', 'Phase 4 - Production', 'Phase 5 - Workflow'];
+  expect(phases).toHaveLength(names.length);
+  phases.forEach((phase, index) => {
+    expect(phase).toHaveAccessibleName(names[index]);
+    expect(phase).toBeVisible();
+  });
+  return phases;
+}
+
 describe('SolutionBriefing', () => {
   it('starts with only architecture open and reveals preparation and phases on demand', () => {
     const { container } = render(<SolutionBriefing onOpenLadder={() => {}} onOpenEvidence={() => {}} />);
@@ -12,23 +31,24 @@ describe('SolutionBriefing', () => {
     expect(screen.getByText('The architecture').closest('details')).toHaveAttribute('open');
     expect(screen.getByText('Package facts')).not.toBeVisible();
     expect(screen.getByText('Query vector → pgvector')).not.toBeVisible();
-    fireEvent.click(screen.getByText('Prepare the data'));
-    fireEvent.click(screen.getByText('Build five capabilities'));
-    expect(screen.getByRole('heading', { name: 'Prepare the data' })).toBeVisible();
-    for (const name of ['Phase 1 - SQL', 'Phase 2 - MCP', 'Phase 3 - Retrieval', 'Phase 4 - Production', 'Phase 5 - Workflow']) {
-      expect(screen.getByRole('heading', { name })).toBeVisible();
-    }
-    expect(screen.getByText('Query vector → pgvector')).not.toBeVisible();
-    fireEvent.click(screen.getByRole('heading', { name: 'Phase 3 - Retrieval' }));
-    expect(screen.getByText('Query vector → pgvector')).toBeVisible();
-    expect(screen.getByText('Query text → tsvector')).toBeVisible();
-    expect(screen.getByText('Merge candidates by package ID')).toBeVisible();
-    expect(screen.getByText('Illustrative query, seeded catalog example')).toBeVisible();
-    expect(screen.getByRole('img', { name: 'Green rice terraces and palms in Bali' })).toHaveAttribute('src', '/travel/catalog/BCH-003.jpg');
-    expect(screen.getByText('Save hold IDs', { exact: true })).not.toBeVisible();
-    fireEvent.click(screen.getByRole('heading', { name: 'Phase 5 - Workflow' }));
-    expect(screen.getByText('Save hold IDs', { exact: true })).toBeVisible();
-    expect(screen.getByText('prepare_hold', { exact: true })).toBeVisible();
+    const preparation = briefingSection('Prepare the data');
+    fireEvent.click(preparation.heading);
+    expect(preparation.section.getByRole('heading', { name: 'Prepare the data' })).toBeVisible();
+    const [, , search, , workflow] = openCapabilities();
+    const retrieval = within(search.closest('details')!);
+    const recovery = within(workflow.closest('details')!);
+    expect(retrieval.getByText('Query vector → pgvector')).not.toBeVisible();
+    fireEvent.click(search);
+    expect(retrieval.getByText('Query vector → pgvector')).toBeVisible();
+    expect(retrieval.getByText('Query text → tsvector')).toBeVisible();
+    expect(retrieval.getByText('Merge candidates by package ID')).toBeVisible();
+    expect(retrieval.getByText('Illustrative query, seeded catalog example')).toBeVisible();
+    expect(retrieval.getByRole('img', { name: 'Green rice terraces and palms in Bali' }))
+      .toHaveAttribute('src', '/travel/catalog/BCH-003.jpg');
+    expect(recovery.getByText('Save hold IDs')).not.toBeVisible();
+    fireEvent.click(workflow);
+    expect(recovery.getByText('Save hold IDs')).toBeVisible();
+    expect(recovery.getByText('prepare_hold')).toBeVisible();
   });
 
   it('draws sign-in and the checked token without naming a signing scheme', () => {
@@ -55,23 +75,22 @@ describe('SolutionBriefing', () => {
   it('steps through every phase and keeps its evidence line and Open button', () => {
     const opened: number[] = [];
     render(<SolutionBriefing onOpenLadder={() => {}} onOpenEvidence={() => {}} onOpenPhase={phase => opened.push(phase)} />);
-    fireEvent.click(screen.getByText('Build five capabilities'));
+    const phases = openCapabilities();
     const evidence: Record<number, RegExp> = {
       1: /^Check the SQL and rows\./, 2: /^Check tool names, inputs and results\./,
       3: /^Check observed scores in Phase 3\./, 4: /^Check both the policy decision and the Aurora receipt\./,
       5: /^Check the hold record, the same booking ID and the original expiry\./,
     };
-    const names = ['Phase 1 - SQL', 'Phase 2 - MCP', 'Phase 3 - Retrieval', 'Phase 4 - Production', 'Phase 5 - Workflow'];
-    names.forEach((name, offset) => {
+    phases.forEach((heading, offset) => {
       const phase = offset + 1;
-      fireEvent.click(screen.getByRole('heading', { name }));
-      const body = screen.getByRole('heading', { name }).closest('details') as HTMLElement;
-      const next = within(body).getByRole('button', { name: 'Next step' });
+      fireEvent.click(heading);
+      const body = within(heading.closest('details')!);
+      const next = body.getByRole('button', { name: 'Next step' });
       expect(next).toBeVisible();
       fireEvent.click(next);
-      expect(within(body).getByText(/^Step 2 of \d+$/)).toBeVisible();
-      expect(within(body).getByText(evidence[phase])).toBeVisible();
-      fireEvent.click(within(body).getByRole('button', { name: new RegExp(`^Open Phase ${phase}: `) }));
+      expect(body.getByText(/^Step 2 of \d+$/)).toBeVisible();
+      expect(body.getByText(evidence[phase])).toBeVisible();
+      fireEvent.click(body.getByRole('button', { name: new RegExp(`^Open Phase ${phase}: `) }));
     });
     expect(opened).toEqual([1, 2, 3, 4, 5]);
     expect(screen.getByText('Signed-in release shown: FastAPI, the Runtime and the Gateway each check the access token.'))
@@ -80,28 +99,34 @@ describe('SolutionBriefing', () => {
 
   it('shows where each illustrative hold request stops under Verify the boundaries', () => {
     render(<SolutionBriefing onOpenLadder={() => {}} onOpenEvidence={() => {}} />);
-    expect(screen.getByRole('button', { name: 'Over the saved budget' })).not.toBeVisible();
-    fireEvent.click(screen.getByText('Verify the boundaries'));
-    fireEvent.click(screen.getByRole('button', { name: 'Over the saved budget' }));
-    expect(screen.getByText('Refused by Cedar')).toBeVisible();
-    for (const verb of ['Verify', 'Bind', 'Decide', 'Execute', 'Enforce']) expect(screen.getByText(verb)).toBeVisible();
-    expect(screen.getByText(/^Meridian runs five checks before acting for a user\./)).toBeVisible();
+    const { heading, section } = briefingSection('Verify the boundaries');
+    const overBudget = section.getByRole('button', { name: 'Over the saved budget' });
+    expect(overBudget).not.toBeVisible();
+    fireEvent.click(heading);
+    expect(overBudget).toBeVisible();
+    fireEvent.click(overBudget);
+    expect(section.getByText('Refused by Cedar')).toBeVisible();
+    for (const verb of ['Verify', 'Bind', 'Decide', 'Execute', 'Enforce']) expect(section.getByText(verb)).toBeVisible();
+    expect(section.getByText(/^Meridian runs five checks before acting for a user\./)).toBeVisible();
   });
 
   it('reveals policy details only after opening the verification section', () => {
     render(<SolutionBriefing onOpenLadder={() => {}} onOpenEvidence={() => {}} />);
-    expect(screen.getByText('Tool contracts & Cedar policies')).not.toBeVisible();
-    fireEvent.click(screen.getByText('Verify the boundaries'));
-    expect(screen.getByText('Tool contracts & Cedar policies')).toBeVisible();
-    expect(screen.getByText('meridian_hold_governance')).not.toBeVisible();
-    fireEvent.click(screen.getByText('Tool contracts & Cedar policies'));
-    expect(screen.getByText('meridian_hold_governance')).toBeVisible();
-    expect(screen.getByText('meridian_booking_governance')).toBeVisible();
-    expect(screen.getByText('MeridianHolds___create_courtesy_hold')).toBeVisible();
-    expect(screen.getByText('MeridianHolds___confirm_booking')).toBeVisible();
-    expect(screen.getAllByText(/context\.input\.totalCents <= context\.input\.budgetCeilingCents/)).toHaveLength(2);
-    fireEvent.click(screen.getByText('Tool contracts & Cedar policies'));
-    expect(screen.getByText('meridian_hold_governance')).not.toBeVisible();
+    const { heading, section } = briefingSection('Verify the boundaries');
+    const contracts = section.getByText('Tool contracts & Cedar policies');
+    const policies = within(contracts.closest('details')!);
+    expect(contracts).not.toBeVisible();
+    fireEvent.click(heading);
+    expect(contracts).toBeVisible();
+    expect(policies.getByText('meridian_hold_governance')).not.toBeVisible();
+    fireEvent.click(contracts);
+    expect(policies.getByText('meridian_hold_governance')).toBeVisible();
+    expect(policies.getByText('meridian_booking_governance')).toBeVisible();
+    expect(policies.getByText('MeridianHolds___create_courtesy_hold')).toBeVisible();
+    expect(policies.getByText('MeridianHolds___confirm_booking')).toBeVisible();
+    expect(policies.getAllByText(/context\.input\.totalCents <= context\.input\.budgetCeilingCents/)).toHaveLength(2);
+    fireEvent.click(contracts);
+    expect(policies.getByText('meridian_hold_governance')).not.toBeVisible();
   });
 
   it('preserves preparation and distinct recovery failure windows in the reference', () => {

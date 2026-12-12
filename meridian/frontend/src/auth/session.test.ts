@@ -220,6 +220,17 @@ describe('returning from the hosted page', () => {
 });
 
 describe('keeping the token fresh', () => {
+  it('ends the session if a refresh would change the traveler', async () => {
+    const session = build();
+    await signIn(session);
+    const signal = session.getSessionSignal();
+    fetchFn.mockResolvedValueOnce(tokenResponse(decoyTokens()));
+    await session.refreshNow();
+    expect(session.getAccessToken() === null).toBe(true);
+    expect(session.getState()).toMatchObject({ status: 'signed-out', message: MESSAGES.ended });
+    expect(signal.aborted).toBe(true);
+  });
+
   it('schedules a refresh a minute before the access token expires', async () => {
     await signIn(build());
     expect(timers).toHaveLength(1);

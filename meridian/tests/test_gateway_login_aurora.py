@@ -53,9 +53,14 @@ def holds(monkeypatch):
 
 async def _saved_cap_cents(traveler: str) -> int:
     """The traveler's saved per-person cap, read the way the backend derives it."""
-    facts = await get_rds_data_client().execute(
-        "SELECT preference_key AS key, preference_value AS value FROM traveler_preferences "
-        "WHERE traveler_id = %s ORDER BY confidence DESC NULLS LAST, last_seen_at DESC LIMIT 50", (traveler,))
+    from backend.memory.store import MemoryStore
+
+    store = MemoryStore()
+    async with store.db.scoped_session(
+        traveler_id=traveler, agent_type="concierge_agent",
+        authorization=get_agentcore_identity().authorization_context(),
+    ) as tx:
+        facts = await store.recall_budget(traveler, transaction_id=tx)
     cap = budget_ceiling_per_traveler_cents(facts)
     if cap is None:
         pytest.skip(f"{traveler} has no saved budget fact")

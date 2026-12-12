@@ -25,28 +25,38 @@ import json
 import logging
 import asyncio
 import re
-import uuid
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Dict, List, Literal, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field, model_validator
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from fastapi.responses import StreamingResponse
 from backend.activity import ActivityEntry, Product, TraceTelemetry, create_activity
 from backend.chat_stream import chat_event_sink
-from backend.agents.phase_05_workflow.governed_hold import HoldOutcomeUnknown
 
 from backend.agentcore.identity import get_agentcore_identity
-from backend.agents.phase_04_production.production_agent import runtime_model_id
 from backend.authorization import TravelerAuthorizationError
 from backend.db.rds_data_client import get_rds_data_client
 from backend.config import bedrock_model_label
 from backend.agents.phase_03_retrieval import run_retrieval_turn
-from backend.prompt_ladder import tee_up_prompt, working_prompts
+from backend.routers.chat_models import (
+    CONCIERGE_CONVERSATION_LIMIT, ChatRequest, ChatResponse, MemoryFact, Order, OrderItem,
+)
+from backend.routers.chat_phases import (
+    _is_memory_recall_query,
+    _wants_domain_tool,
+    catalog_reply,
+    concierge_reply,
+)
+from backend.routers.chat_suggestions import generate_follow_ups as generate_follow_ups
+from backend.routers.chat_workflow import run_workflow_turn, workflow_reply
 from backend.timing import clock, elapsed_ms
 from backend.trace_names import (
-    BOUNDARY_CODE, MCP_CODE, PRODUCTION_CODE, SQL_CODE, WORKFLOW_CODE,
+    BOUNDARY_CODE, MCP_CODE, SQL_CODE,
 )
-from backend.logging_config import log_exception, log_search, log_order, log_error, log_turn_start, log_turn_complete, log_activity_entry
+from backend.logging_config import (
+    log_exception, log_search, log_order, log_error, log_turn_start, log_turn_complete,
+    log_activity_entry,
+)
 from backend.agentcore.errors import CallerCredentialError
 from backend.http_auth import (
     CURRENT_TRAVELER,
@@ -96,96 +106,10 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 MODEL_PHASE_FLOOR = 3
 
 
-class ChatRequest(BaseModel):
-    """Request model for chat endpoint."""
-    message: str = Field(min_length=1, max_length=4000)
-    phase: Literal[1, 2, 3, 4, 5]
-    customer_id: Optional[str] = Field(default=None, min_length=1, max_length=50)
-    conversation_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
-    resume: bool = False
-    travelers_count: int = Field(default=1, ge=1, le=20, strict=True)
-    memory_enabled: bool = True
-    experience: Literal["capability", "concierge"] = "capability"
-    review_only: bool = False
-    # Set by the UI action that launches a recovery. Only a Phase 5 start may carry it, and only
-    # a recovery can reach the hold: the words of ``message`` never do.
-    intent: Optional[Literal["recovery"]] = None
-    # The reviewed alternative the traveler chose; sent only with the resume that answers it.
-    selected_package_id: Optional[str] = Field(default=None, min_length=1, max_length=50)
-
-    @model_validator(mode="after")
-    def _intent_belongs_to_phase_5(self) -> "ChatRequest":
-        if self.intent and self.phase != 5:
-            raise ValueError("intent is accepted only for phase 5")
-        return self
-
-
-class OrderItem(BaseModel):
-    """Model for order items."""
-    product_id: str
-    name: str
-    size: Optional[str] = None
-    quantity: int
-    unit_price: float
-
-
-class Order(BaseModel):
-    """Model for order data."""
-    order_id: str
-    items: List[OrderItem]
-    subtotal: float
-    tax: float
-    shipping: float
-    total: float
-    status: str
-    estimated_delivery: Optional[str] = None
-    hold_expires_at: Optional[str] = None
-    hold_created_at: Optional[str] = None
-    departure_date: Optional[str] = None
-    payment_required: bool = False
-    confirmed_at: Optional[str] = None
-    seats_remaining: Optional[int] = None
-
-
-class MemoryFact(BaseModel):
-    """Long-term preference fact from Aurora."""
-    key: str
-    value: str
-    source: Optional[str] = None
-    confidence: Optional[float] = None
-
-
-class ChatResponse(BaseModel):
-    """Response model for chat endpoint."""
-    message: str
-    products: Optional[List[Product]] = None
-    order: Optional[Order] = None
-    activities: List[ActivityEntry]
-    follow_ups: Optional[List[str]] = None
-    conversation_id: Optional[str] = None
-    memory_facts: Optional[List[MemoryFact]] = None
-    workflow_status: Optional[str] = None
-    workflow_resumed_after_restart: Optional[bool] = None
-    # The package the recovery holds or will hold: the traveler's choice, or the top-ranked
-    # one. Kept apart from `products`, which stay in rank order.
-    workflow_plan_package_id: Optional[str] = None
-    recovery_request: Optional[str] = None
-    # The Bedrock model that wrote `message` (the configured one). None when the reply is a
-    # pure tool result and no model wrote any part of it - the frontend must show no model
-    # badge in that case.
-    model_label: Optional[str] = None
-    # Set where a turn is decided to have failed (the catch blocks of `chat`). Never sent:
-    # an `error` activity alone is not failure, because the Runtime reports a tool failure the
-    # model recovered from as one.
-    failed: bool = Field(default=False, exclude=True)
-
-
 def _complete_chat_turn(
     response: ChatResponse,
     phase: int,
     started_at: float,
-    *,
-    error: Optional[str] = None,
 ) -> ChatResponse:
     from backend.concierge_voice import direct_reply
     response.message = direct_reply(response.message)
@@ -194,191 +118,9 @@ def _complete_chat_turn(
         products_count=len(response.products) if response.products else 0,
         activities_count=len(response.activities),
         started_at=started_at,
-        error=error,
+        error="Turn failed" if response.failed else None,
     )
-    if error is not None:
-        response.failed = True
     return response
-
-
-def _phase_suggestions(query: str, products: List[Product], phase: int) -> List[str]:
-    """Pick contextual suggestions from the query and the returned trips.
-
-    Several branches return early. ``generate_follow_ups`` wraps this so the
-    phase's tee-up prompt is appended on every path.
-    """
-    follow_ups = []
-    query_lower = query.lower()
-
-    if products:
-        result_context = " ".join(
-            " ".join(
-                filter(
-                    None,
-                    (
-                        product.name,
-                        product.destination,
-                        product.region,
-                        product.category,
-                    ),
-                )
-            )
-            for product in products
-        ).lower()
-        is_tokyo_result = "tokyo" in result_context
-
-        if phase == 5 and is_tokyo_result and (
-            _is_workflow_resume_query(query)
-            or any(
-                marker in query_lower
-                for marker in ("cancel", "disrupt", "rebook", "stranded")
-            )
-        ):
-            return [
-                "Compare live duration inventory for the top three Tokyo options.",
-                f"Show the best available duration for {products[0].name}.",
-                "Show slower Tokyo options with live duration inventory.",
-            ]
-
-        if "tokyo" in query_lower or is_tokyo_result:
-            if phase >= 4:
-                return [
-                    "Find a Tokyo culture trip under $3,200 per traveler.",
-                    "Show me a slower boutique Tokyo option.",
-                    "Rework the Tokyo trip and check duration availability.",
-                ]
-            return [
-                "Which duration options are available for Tokyo Culture & Cuisine?",
-                "Show Tokyo options under $3,200 per traveler.",
-                "Find a slower Tokyo ryokan stay.",
-            ]
-
-        if any(marker in query_lower for marker in ("wine", "villa", "tuscany")):
-            return [
-                "Which duration options are available for Tuscany Wine & Wellness?",
-                "Compare Tuscany Wine & Wellness with Amalfi Coast Villa Week.",
-                "Show wine-country trips under $3,500 per traveler.",
-            ]
-
-        # Get categories and brands from results
-        categories = list(set(p.category for p in products))
-        brands = list(set(p.brand for p in products if p.brand))
-        prices = [p.price for p in products]
-        primary_category = categories[0] if categories else None
-
-        category_keywords_map = {
-            "City Breaks": "city trips",
-            "Beach & Resort": "beach resort",
-            "Adventure & Outdoors": "adventure travel",
-            "Wellness & Luxury": "wellness travel",
-            "Family Trips": "family trips",
-            "Business Travel": "business travel",
-        }
-        category_keyword = (
-            category_keywords_map.get(primary_category, "travel packages")
-            if primary_category
-            else "travel packages"
-        )
-
-        if phase in [1, 2]:
-            if prices:
-                avg_price = sum(prices) / len(prices)
-                if avg_price > 2000:
-                    follow_ups.append(f"Show me {category_keyword} under $2,000 per traveler.")
-
-            if brands:
-                for brand in brands:
-                    if brand.lower() not in query_lower:
-                        # Brands come from mixed results, so do not pair the
-                        # brand with the primary category - an adventure
-                        # operator was being offered as "wellness travel".
-                        follow_ups.append(f"Show me more trips from {brand}.")
-                        break
-
-            if "City Breaks" in categories:
-                follow_ups.append("Show me beach and resort trips.")
-            elif "Beach & Resort" in categories:
-                follow_ups.append("Show me adventure and outdoors trips.")
-            elif "Adventure & Outdoors" in categories:
-                follow_ups.append("Show me wellness and luxury trips.")
-            else:
-                follow_ups.append("Show me city trips under $2,000 per traveler.")
-
-        else:
-            semantic_suggestions = {
-                "City Breaks": [
-                    "Romantic weekend in Europe",
-                    "Culture and food focused city trip",
-                    "Walkable neighborhoods with great museums",
-                ],
-                "Beach & Resort": [
-                    "All-inclusive beach escape",
-                    "Snorkeling and calm waters",
-                    "Luxury overwater villa",
-                ],
-                "Adventure & Outdoors": [
-                    "Moderate hiking with guided tours",
-                    "Northern lights season trip",
-                    "Rainforest and wildlife experience",
-                ],
-                "Wellness & Luxury": [
-                    "Spa retreat in the mountains",
-                    "Fine dining and wine country",
-                    "Traditional ryokan with onsen",
-                ],
-                "Family Trips": [
-                    "Theme park vacation with kids",
-                    "Beach resort with kids club",
-                    "National park wildlife safari",
-                ],
-                "Business Travel": [
-                    "Quick conference stopover",
-                    "Hotel near airport with lounge",
-                    "Flexible change policy",
-                ],
-            }
-
-            if primary_category in semantic_suggestions:
-                for suggestion in semantic_suggestions[primary_category]:
-                    if suggestion.lower() not in query_lower:
-                        follow_ups.append(suggestion)
-                        if len(follow_ups) >= 2:
-                            break
-
-            if "City Breaks" not in categories:
-                follow_ups.append("Show me city trips under $2,000 per traveler.")
-            elif "Beach & Resort" not in categories:
-                follow_ups.append("Show me beach trips under $2,500 per traveler.")
-
-    else:
-        # No results: offer this phase's documented known-good prompts rather
-        # than generic fragments.
-        follow_ups = working_prompts(phase)
-
-    return follow_ups
-
-
-def generate_follow_ups(query: str, products: List[Product], phase: int) -> List[str]:
-    """Three follow-up chips, the last of which always advances the ladder.
-
-    Every phase ends with the prompt that motivates the next rung, so the
-    hand-off is on screen rather than left for the user to remember. The two
-    preceding chips are contextual suggestions for the current results.
-    """
-    suggestions = _phase_suggestions(query, products, phase)
-    tee_up = tee_up_prompt(phase)
-    if tee_up and tee_up.lower() != query.lower():
-        suggestions = suggestions[:2] + [tee_up]
-
-    seen: set[str] = set()
-    unique_follow_ups: List[str] = []
-    for suggestion in suggestions:
-        key = suggestion.lower()
-        if key not in seen:
-            seen.add(key)
-            unique_follow_ups.append(suggestion)
-
-    return unique_follow_ups[:3]
 
 
 # =============================================================================
@@ -451,51 +193,6 @@ async def sql_search(query: str, limit: int = 5) -> tuple[List[Product], List[Ac
 # AWS docs:
 #   RDS Data API: https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/data-api.html
 # =============================================================================
-
-# Keywords that route a prompt to a meridian-concierge MCP tool other than
-# search_trips (compare these / what's the price range / how many trips do
-# you sell in Europe / convert to EUR / loyalty status).
-_DOMAIN_INTENT_KEYWORDS = (
-    "compare",
-    "comparison",
-    "side by side",
-    "in eur",
-    "in euro",
-    "in euros",
-    "in gbp",
-    "in pounds",
-    "convert",
-    "loyalty",
-    "bonvoy",
-    "skymiles",
-    "mileageplus",
-    "united status",
-    "price range",
-    "how many",
-    "inventory",
-)
-
-
-def _wants_domain_tool(query: str) -> bool:
-    q = query.lower()
-    return any(k in q for k in _DOMAIN_INTENT_KEYWORDS)
-
-
-def _is_semantic_intent_query(query: str) -> bool:
-    """Detect mood-led prompts that need semantic retrieval, not MCP tools."""
-    q = (query or "").lower()
-    intent_markers = (
-        "quiet",
-        "romantic",
-        "wine country",
-        "villa",
-        "family-friendly",
-        "snorkeling",
-        "vibe",
-        "mood",
-    )
-    return sum(marker in q for marker in intent_markers) >= 2
-
 
 _CURRENCY_KEYWORDS = ("convert", "in eur", "in euro", "in gbp", "in pounds", "in jpy", "in yen")
 _LOYALTY_KEYWORDS = ("loyalty", "bonvoy", "skymiles", "mileageplus", "united status")
@@ -1184,50 +881,6 @@ def _summarize_domain_result(tool: str, result: Any) -> str:
 # PHASE 3 (live): one Strands agent loop over the cumulative tools.
 # =============================================================================
 
-_MEMORY_RECALL_PATTERNS = re.compile(
-    r"\b(what did we (discuss|talk about|cover|see|look at)|"
-    r"pick up where we left off|"
-    r"continue our (conversation|chat|discussion)|"
-    r"last time|previous (chat|turn|session|conversation)|"
-    r"remind me (what|of|about) (we|i|you)|"
-    r"earlier (you|we|i) (said|told|mentioned|discussed)|"
-    r"as (we|i) (discussed|talked|mentioned) (earlier|before|previously)|"
-    r"my (saved|past|prior|previous|earlier) (trips?|searches?|preferences?|favorites?)|"
-    r"what (have|did) (we|i) (look|check|search|browse)ed?|"
-    r"do you remember|recall (our|my|the))\b",
-    re.IGNORECASE,
-)
-
-
-def _is_memory_recall_query(query: str) -> bool:
-    """Phase 3 has no persistent memory — detect prompts that depend on it.
-
-    Phase 3 is pure retrieval: pgvector + Cohere rerank on a fresh query.
-    There's no conversation store, no traveler profile, no prior-turn
-    awareness. When a user asks "what did we discuss" or "pick up where
-    we left off", embedding-and-searching is exactly the wrong thing to
-    do — it pulls whatever's vector-closest to that phrase (which tends
-    to be City Breaks at ~37% match because "discuss" + "look at" land
-    near generic exploration packages). That dilutes the demo punchline.
-
-    The honest answer is "I can't see prior turns from here." Phase 4
-    (Production — AgentCore Memory + Aurora RLS over conversation_messages
-    and trip_interactions) is exactly the fix. So we short-circuit, return
-    zero products, and answer with the boundary reply.
-    """
-    return bool(_MEMORY_RECALL_PATTERNS.search(query or ""))
-
-
-def _workflow_handoff_message(destination: Optional[str]) -> str:
-    """The reply that hands a multi-step prompt to Workflow, naming the traveler's trip."""
-    place = destination or "your trip"
-    return (
-        f"I can plan this for {place}, but it needs two dependent steps: rework the "
-        "itinerary, then check duration availability for the best three options. "
-        "Switch to Workflow so each step is explicit, saved and resumable."
-    )
-
-
 async def _catalog_destinations() -> List[str]:
     """Every destination the catalog sells, so a prompt can be matched to one."""
     rows = await get_rds_data_client().execute(
@@ -1259,67 +912,6 @@ async def _handoff_destination(query: str) -> Optional[str]:
     except Exception:
         log_exception("handoff_destination")
         return None
-
-
-def _needs_saved_step_workflow(query: str) -> bool:
-    """Detect Phase 4 prompts that should bridge to the durable workflow.
-
-    Production mode can recall memory, search, and persist a turn, but a prompt
-    that asks for multiple dependent travel-planning steps should not be framed
-    as completed in one fluent paragraph. Phase 5 owns that story because the
-    graph can save a snapshot after search -> availability -> synthesis/resume.
-
-    A cancelled-flight replan qualifies as its own multi-step plan: reworking
-    the itinerary is a re-search step and confirming which departures are still
-    open is an availability step, so it bridges to Workflow just like the
-    explicit "plan ... extension" phrasing does.
-    """
-    q = (query or "").lower()
-    if not q:
-        return False
-
-    is_disruption_replan = any(
-        m in q for m in ("cancel", "disrupt", "rebook", "stranded", "rerouted")
-    ) and any(m in q for m in ("rework", "replan", "re-plan", "redo", "rebuild"))
-
-    has_plan_intent = is_disruption_replan or any(
-        marker in q
-        for marker in (
-            "plan ",
-            "plan our",
-            "plan a",
-            "plan me",
-            "end to end",
-            "end-to-end",
-        )
-    )
-    has_availability_step = any(
-        marker in q
-        for marker in (
-            "open date",
-            "open dates",
-            "availability",
-            "available",
-            "departure",
-            "departures",
-            "what dates",
-            "when can",
-            "still open",
-        )
-    )
-    dependent_steps = sum(
-        bool(any(marker in q for marker in markers))
-        for markers in (
-            ("shortlist", "candidate", "find ", "rework", "replan"),
-            ("pick ", "choose ", "select "),
-            ("marriott", "bonvoy"),
-            ("kyoto", "side trip", "extension"),
-            ("hold", "stage", "reserve", "book"),
-            ("departure", "departures", "still open"),
-            ("availability", "available", "duration"),
-        )
-    )
-    return has_plan_intent and has_availability_step and dependent_steps >= 2
 
 
 def _recall_boundary_spans() -> List[ActivityEntry]:
@@ -1423,147 +1015,6 @@ async def _load_workflow_memory_facts(traveler_id: str) -> List[MemoryFact]:
     ]
 
 
-def _refuse_unusable_workflow_request(request: ChatRequest, resume: bool) -> None:
-    """A review starts a plan and a package choice answers one; neither fits the other's turn."""
-    if request.review_only and resume:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                "A review starts a new plan. Read the saved recovery before choosing to resume it."
-            ),
-        )
-    if request.selected_package_id and not resume:
-        raise HTTPException(
-            status_code=422, detail="A package is chosen when resuming a reviewed recovery."
-        )
-    if request.intent and resume:
-        raise HTTPException(
-            status_code=422,
-            detail="A recovery is declared when it starts; a resume continues the saved one.",
-        )
-
-
-def _hold_note(error: BaseException) -> str:
-    """What the Runtime reported about the hold when the run failed, in plain words."""
-    from backend.agentcore.workflow_runtime import hold_release_sentence
-
-    return hold_release_sentence(error)
-
-
-async def run_workflow_turn(
-    query: str,
-    traveler_id: str,
-    conversation_id: Optional[str] = None,
-    *,
-    resume: bool = False,
-    travelers_count: int = 1,
-    review_only: bool = False,
-    recovery: bool = False,
-    selected_package_id: Optional[str] = None,
-) -> tuple[List[Product], List[ActivityEntry], str, str, str, bool, Optional[str]]:
-    """Phase 5: the MeridianWorkflow AgentCore Runtime runs a Strands Graph.
-
-    The graph saves each step in Aurora.
-
-    Reuses Phase 3's retrieval and availability as graph steps, so the workflow
-    story is "explicit edges and saved steps" rather than different search code.
-    """
-    from backend.agentcore.errors import AgentCoreNotConfiguredError
-    from backend.agentcore.workflow_runtime import WorkflowCallerTokenError, get_workflow_runtime
-    from backend.agents.phase_05_workflow.runner import (
-        WorkflowCommand,
-        WorkflowConflictError,
-        WorkflowRequestError,
-    )
-    from backend.agents.phase_05_workflow.state import WorkflowAuthorizationError
-    from backend.db.journey_store import ExecutionLeaseLostError
-
-    command = WorkflowCommand(
-        query=query,
-        traveler_id=traveler_id,
-        thread_id=conversation_id or f"phase5-{uuid.uuid4().hex[:12]}",
-        resume=resume,
-        travelers_count=travelers_count,
-        review_only=review_only,
-        recovery=recovery,
-        selected_package_id=selected_package_id,
-    )
-    try:
-        final_state = await get_workflow_runtime().run(command)
-    except CallerCredentialError as exc:
-        raise credential_error(exc) from exc
-    except AgentCoreNotConfiguredError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail=("The workflow Runtime is not configured: set AGENTCORE_WORKFLOW_RUNTIME_ARN "
-                    "or deploy MeridianWorkflow."),
-        ) from exc
-    except WorkflowAuthorizationError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-    except WorkflowRequestError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except WorkflowCallerTokenError as exc:
-        logger.error("workflow Runtime had no caller token to forward: %s", exc)
-        raise HTTPException(
-            status_code=503,
-            detail=("The workflow Runtime did not pass your sign-in on to the Gateway. "
-                    "Your session is fine; this is a server fault. Try again, and report it "
-                    "if it repeats."),
-        ) from exc
-    except (WorkflowConflictError, ExecutionLeaseLostError) as exc:
-        detail = " ".join(part for part in (str(exc), _hold_note(exc)) if part)
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail) from exc
-
-    raw_activities = final_state.get("activities", []) or []
-    activities = [_dict_to_activity_entry(a) for a in raw_activities]
-    for act in activities:
-        log_activity_entry(act)
-    packages = [
-        package
-        if isinstance(package, Product)
-        else Product(**package)
-        for package in (final_state.get("packages", []) or [])
-    ]
-    response = final_state.get("response") or "Workflow finished."
-    conv_id = final_state.get("conversation_id") or ""
-    workflow_status = final_state.get("workflow_status") or "complete"
-    resumed_after_restart = bool(
-        final_state.get("resumed_after_restart", False)
-    )
-    return (
-        packages,
-        activities,
-        response,
-        conv_id,
-        workflow_status,
-        resumed_after_restart,
-        final_state.get("plan_package_id") or None,
-    )
-
-
-def _dict_to_activity_entry(activity: Any) -> ActivityEntry:
-    if isinstance(activity, ActivityEntry):
-        return activity
-    if hasattr(activity, "model_dump"):
-        activity = activity.model_dump()
-    if not isinstance(activity, dict):
-        return ActivityEntry(
-            id=str(uuid.uuid4()),
-            timestamp=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            activity_type="reasoning",
-            title=str(activity),
-        )
-    telemetry = activity.pop("telemetry", None)
-    activity.setdefault("id", str(uuid.uuid4()))
-    activity.setdefault("timestamp", datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
-    activity.setdefault("activity_type", "reasoning")
-    activity.setdefault("title", "(unnamed)")
-    return ActivityEntry(
-        **activity,
-        telemetry=TraceTelemetry(**telemetry) if telemetry else None,
-    )
-
-
 async def production_search(
     query: str,
     customer_id: str,
@@ -1624,21 +1075,6 @@ async def production_search(
         for pkg in packages
     ]
     return api_products, activities, message, conv_id, memory_facts
-
-
-def _is_workflow_resume_query(query: str) -> bool:
-    normalized = " ".join((query or "").lower().split())
-    return normalized in {
-        "resume",
-        "resume workflow",
-        "resume workflow from the saved step",
-        "resume workflow from checkpoint",
-        "resume workflow from snapshot",
-        "continue workflow",
-        "continue from the saved step",
-        "continue from checkpoint",
-        "continue from snapshot",
-    }
 
 
 # Retain streamed work until it finishes, even after the page has gone. A placed hold or booking
@@ -1837,534 +1273,23 @@ async def chat(
 
 
 async def _run_chat_turn(request: ChatRequest, principal: HttpPrincipal) -> ChatResponse:
-    """
-    Process a chat message with the AI travel concierge.
-
-    Routes to the appropriate search implementation based on phase:
-    - Phase 1: Direct RDS Data API filters
-    - Phase 2: MCP-backed SQL
-    - Phase 3: a Strands agent over the cumulative tools (hybrid retrieval, details, loyalty)
-    - Phase 4: Production concierge with AgentCore Runtime/Gateway/Memory
-    """
+    """Resolve the caller once, then dispatch to the requested phase."""
     traveler_id = await authorize_traveler(principal, request.customer_id)
     request = request.model_copy(update={"customer_id": traveler_id})
-
-    turn_started = log_turn_start(
-        request.phase,
-        request.message,
-        traveler_id=request.customer_id,
+    started = log_turn_start(
+        request.phase, request.message, traveler_id=traveler_id,
         conversation_id=request.conversation_id,
     )
-    activities = []
-
-    # The finished product offers a reviewable recovery, never a teaching-mode
-    # instruction. Opening the plan is a separate explicit action; this reply
-    # does not run a workflow or authorize an inventory write.
-    if (
-        request.experience == "concierge"
-        and request.phase == 4
-        and _needs_saved_step_workflow(request.message)
-    ):
-        destination = await _handoff_destination(request.message)
-        place = f"your {destination} trip" if destination else "your trip"
-        return _complete_chat_turn(ChatResponse(
-            message=(
-                f"We can find alternatives and check their availability for {place}. "
-                "Review a recovery plan before deciding whether to request a hold."
-            ),
-            activities=[create_activity(
-                activity_type="reasoning", title="Recovery review offered",
-                details="The traveler can open a saved recovery plan. No recovery or hold has run.",
-                agent_name=BOUNDARY_CODE, agent_file="backend/routers/chat.py",
-            )], conversation_id=request.conversation_id,
-            recovery_request=request.message,
-        ), request.phase, turn_started)
-
-    # Phase 4: ProductionAgent + AgentCore Runtime/Gateway/Memory
-    if request.phase == 4:
-        from backend.memory.store import DEMO_TRAVELER_ID
-
-        if not request.memory_enabled:
-            activities.append(create_activity(
-                activity_type="reasoning",
-                title="Traveler memory disabled for this run",
-                details=(
-                    "Production did not read Aurora traveler preferences, prior "
-                    "conversations, or AgentCore Memory. No memory writeback occurred."
-                ),
-                agent_name=PRODUCTION_CODE,
-                agent_file="agents/phase_04_production/production_agent.py",
-            ))
-            return _complete_chat_turn(
-                ChatResponse(
-                    message=(
-                        "Traveler context is off for this run. Enable **Use traveler "
-                        "context** to let Production recall Jordan's saved preferences "
-                        "and prior Tokyo plan. Nothing was read from or written to memory."
-                    ),
-                    products=None,
-                    order=None,
-                    activities=activities,
-                    follow_ups=[
-                        "Enable traveler context",
-                        "Recall my Tokyo plan",
-                        "Find a Tokyo culture trip using my preferences",
-                    ],
-                    memory_facts=None,
-                ),
-                request.phase,
-                turn_started,
-            )
-
-        if _needs_saved_step_workflow(request.message):
-            # Decided before the Runtime is called: a multi-step prompt is not answered in
-            # one fluent paragraph, and no Runtime turn is spent on text that would be dropped.
-            destination = await _handoff_destination(request.message)
-            activities.append(create_activity(
-                activity_type="reasoning",
-                title="Saved-step workflow required",
-                details=(
-                    "This prompt has dependent planning steps, so Production did not call "
-                    "the Runtime. Workflow mode runs package search and duration availability "
-                    "as separate saved steps."
-                ),
-                agent_name=BOUNDARY_CODE,
-                agent_file="backend/routers/chat.py",
-            ))
-            return _complete_chat_turn(
-                ChatResponse(
-                    message=_workflow_handoff_message(destination),
-                    products=None,
-                    order=None,
-                    activities=activities,
-                    follow_ups=[
-                        "Run this in Workflow",
-                        "Rework the itinerary",
-                        "Check duration availability for the best three options",
-                    ],
-                    conversation_id=request.conversation_id,
-                    memory_facts=None,
-                ),
-                request.phase,
-                turn_started,
-            )
-
-        activities.append(create_activity(
-            activity_type="reasoning",
-            title="Processing with Production concierge (Runtime + Gateway + Memory)",
-            details=f"Query: {request.message[:80]}{'...' if len(request.message) > 80 else ''}",
-            agent_name=PRODUCTION_CODE,
-            agent_file="agents/phase_04_production/production_agent.py",
-        ))
-        try:
-            products, search_activities, raw_message, conv_id, memory_facts = await production_search(
-                request.message,
-                customer_id=request.customer_id or DEMO_TRAVELER_ID,
-                conversation_id=request.conversation_id,
-                limit=5,
-                travelers_count=request.travelers_count,
-                authorization_subject=_audit_subject(principal),
-            )
-            activities.extend(search_activities)
-            # ProductionAgent persists the managed Runtime decision. Return that same decision
-            # unchanged so the user-facing response is authored by AgentCore Runtime rather
-            # than a second local model pass.
-            message = raw_message
-            # The badge names the model the Runtime reported for this turn.
-            runtime_model = runtime_model_id(search_activities)
-            follow_ups = generate_follow_ups(request.message, products, request.phase)
-            return _complete_chat_turn(
-                ChatResponse(
-                message=message,
-                products=products if products else None,
-                order=None,
-                activities=activities,
-                follow_ups=follow_ups,
-                conversation_id=conv_id,
-                memory_facts=memory_facts,
-                model_label=bedrock_model_label(runtime_model) if runtime_model else None,
-            ),
-                request.phase,
-                turn_started,
-            )
-        except TravelerAuthorizationError as e:
-            log_error("production_authorization", error=str(e))
-            raise HTTPException(status_code=403, detail=str(e)) from e
-        except CallerCredentialError as e:
-            raise credential_error(e) from e
-        except Exception as e:
-            error_ref = log_exception("production_search")
-            from backend.agentcore.errors import AgentCoreNotConfiguredError
-
-            is_agentcore_config_error = isinstance(e, AgentCoreNotConfiguredError)
-            activities.append(create_activity(
-                activity_type="error",
-                title=(
-                    "AgentCore platform not configured"
-                    if is_agentcore_config_error
-                    else "Concierge error"
-                ),
-                details=(
-                    "AgentCore Runtime, Gateway or Memory is not configured. "
-                    if is_agentcore_config_error
-                    else "The Production concierge failed. "
-                ) + f"Reference {error_ref}.",
-                agent_name=PRODUCTION_CODE,
-                agent_file="agents/phase_04_production/production_agent.py",
-            ))
-            return _complete_chat_turn(
-                ChatResponse(
-                message=(
-                    "Production mode requires deployed AgentCore Runtime, Gateway, "
-                    "and Memory resources. Run `agentcore deploy -y` from "
-                    "`meridian/meridian_agentcore`, then run "
-                    "`python scripts/sync_agentcore_env.py --write` from `meridian`."
-                    if is_agentcore_config_error
-                    else "I encountered an error in Production mode. Please try again."
-                ),
-                products=None,
-                order=None,
-                activities=activities,
-                follow_ups=["Romantic week in Europe", "Family-friendly beach resort", "Tokyo culture trip"],
-            ),
-                request.phase,
-                turn_started,
-                error=str(e),
-            )
-
-    # Phase 5: Strands Graph workflow with snapshots saved in Aurora.
     if request.phase == 5:
-        from backend.memory.store import DEMO_TRAVELER_ID
-        try:
-            resume_workflow = request.resume or _is_workflow_resume_query(
-                request.message
-            )
-            _refuse_unusable_workflow_request(request, resume_workflow)
-            (
-                workflow_packages,
-                workflow_activities,
-                raw_message,
-                conv_id,
-                workflow_status,
-                resumed_after_restart,
-                plan_package_id,
-            ) = await run_workflow_turn(
-                request.message,
-                traveler_id=request.customer_id or DEMO_TRAVELER_ID,
-                conversation_id=request.conversation_id,
-                resume=resume_workflow,
-                travelers_count=request.travelers_count,
-                **({"review_only": True} if request.review_only else {}),
-                **({"recovery": True} if request.intent == "recovery" else {}),
-                **(
-                    {"selected_package_id": request.selected_package_id}
-                    if request.selected_package_id else {}
-                ),
-            )
-            activities.extend(workflow_activities)
-            workflow_memory_facts: List[MemoryFact] = []
-            if workflow_status != "paused":
-                try:
-                    workflow_memory_facts = await _load_workflow_memory_facts(
-                        request.customer_id or DEMO_TRAVELER_ID
-                    )
-                    if workflow_memory_facts:
-                        activities.append(create_activity(
-                            activity_type="search",
-                            title="Aurora recall: recovery context",
-                            details=(
-                                "Saved traveler preferences read under RLS "
-                                "for review alongside the recorded recovery"
-                            ),
-                            agent_name=WORKFLOW_CODE,
-                            agent_file="backend/memory/store.py",
-                        ))
-                except Exception as exc:
-                    log_error("workflow_memory_fetch", error=str(exc))
-            # Return the saved operational result verbatim. A second
-            # model rewrite can contradict the hold/lease result and adds an
-            # avoidable wait after the durable workflow already completed.
-            message = raw_message
-            follow_ups = (
-                ["Resume workflow from the saved step"]
-                if workflow_status == "paused"
-                else generate_follow_ups(
-                    request.message, workflow_packages, request.phase
-                )
-            )
-            return _complete_chat_turn(
-                ChatResponse(
-                message=message,
-                products=workflow_packages if workflow_packages else None,
-                order=None,
-                activities=activities,
-                follow_ups=follow_ups,
-                conversation_id=conv_id,
-                memory_facts=workflow_memory_facts or None,
-                workflow_status=workflow_status,
-                workflow_resumed_after_restart=resumed_after_restart,
-                workflow_plan_package_id=plan_package_id,
-            ),
-                request.phase,
-                turn_started,
-            )
-        except HTTPException:
-            # Preserve authorization/conflict HTTP status from the workflow.
-            raise
-        except HoldOutcomeUnknown as e:
-            log_error("run_workflow_turn", error=str(e))
-            raise HTTPException(
-                status_code=503,
-                detail=" ".join(part for part in (
-                    f"{e} Re-read the saved journey before retrying.",
-                    _hold_note(e),
-                ) if part),
-            ) from e
-        except TravelerAuthorizationError as e:
-            log_error("workflow_authorization", error=str(e))
-            raise HTTPException(status_code=403, detail=str(e)) from e
-        except Exception as e:
-            # Keep the stack in the log; show the user a stable reference,
-            # not a Python exception string.
-            error_ref = uuid.uuid4().hex[:8]
-            logger.exception(
-                "run_workflow_turn failed (ref=%s)", error_ref
-            )
-            log_error("run_workflow_turn", error=str(e), ref=error_ref)
-            raise HTTPException(
-                status_code=503,
-                detail=" ".join(part for part in (
-                    "Recovery was interrupted. Re-read the saved journey before retrying. "
-                    f"Reference {error_ref}.",
-                    _hold_note(e),
-                ) if part),
-            ) from e
-
-    phase_configs = {
-        1: (SQL_CODE, "Direct RDS Data API", sql_search, "backend/routers/chat.py"),
-        2: (MCP_CODE, "MCP tool routing", mcp_search, "backend/routers/chat.py"),
-        3: ("RetrievalAgent", "One Strands agent over the cumulative tools",
-            retrieval_agent_search, "agents/phase_03_retrieval/agent.py"),
-    }
-
-    agent_name, method, search_fn, agent_file = phase_configs[request.phase]
-
-    activities.append(create_activity(
-        activity_type="reasoning",
-        title=f"Processing with {method}",
-        details=f"Query: {request.message[:80]}{'...' if len(request.message) > 80 else ''}",
-        agent_name=agent_name,
-        agent_file=agent_file
-    ))
-
-    if request.phase == 1 and _wants_domain_tool(request.message):
-        activities.append(create_activity(
-            activity_type="result",
-            title="Boundary reached: comparison and FX need MCP tools",
-            details=(
-                "SQL mode owns direct catalog filters. Side-by-side comparison "
-                "and currency conversion are explicit domain operations."
-            ),
-            agent_name=agent_name,
-            agent_file=agent_file,
-        ))
-        return _complete_chat_turn(
-            ChatResponse(
-                message=(
-                    "SQL can filter catalog rows by trip type, destination, and "
-                    "price, but this request combines comparison with currency "
-                    "conversion. Switch to MCP, where `compare_packages` and "
-                    "`currency_convert` are explicit tools."
-                ),
-                products=None,
-                order=None,
-                activities=activities,
-                follow_ups=[
-                    "Show me city trips under $2,000 per traveler.",
-                    "Show me beach trips under $2,500 per traveler.",
-                ],
-            ),
-            request.phase,
-            turn_started,
+        response = await workflow_reply(request, run_workflow_turn, _load_workflow_memory_facts)
+    elif request.phase == 4:
+        response = await concierge_reply(
+            request, production_search, _audit_subject(principal), _handoff_destination,
         )
-
-    if (
-        request.phase == 2
-        and not _wants_domain_tool(request.message)
-        and _is_semantic_intent_query(request.message)
-    ):
-        activities.append(create_activity(
-            activity_type="result",
-            title="Boundary reached: mood intent needs semantic retrieval",
-            details=(
-                "MCP mode can invoke explicit tools and structured queries, but "
-                "this prompt describes meaning that is not a catalog field."
-            ),
-            agent_name=agent_name,
-            agent_file=agent_file,
-        ))
-        return _complete_chat_turn(
-            ChatResponse(
-                message=(
-                    "MCP can invoke explicit tools and structured queries, but "
-                    "this request describes a mood rather than a catalog field "
-                    "or tool operation. Switch to Retrieval, which uses semantic "
-                    "search and reranking to understand the intent."
-                ),
-                products=None,
-                order=None,
-                activities=activities,
-                follow_ups=[
-                    "Compare three trip types side by side and convert their prices to euros.",
-                    "What is the price range for Tokyo trips?",
-                ],
-            ),
-            request.phase,
-            turn_started,
-        )
-    
-    try:
-        # Phase 2 returns a 3-tuple (products, activities, domain_text)
-        # because its custom MCP path can produce a non-product reply.
-        # All other phases stay on the 2-tuple shape.
-        domain_text: Optional[str] = None
-        # Set only when a real Bedrock call wrote this reply. A pure tool
-        # result (SQL, MCP, or the raw search prose) carries no model and
-        # the frontend must show no model badge for it.
-        model_label: Optional[str] = None
-        if request.phase == 2:
-            products, search_activities, domain_text = await mcp_search(
-                request.message,
-                traveler_id=request.customer_id,
-                limit=5,
-            )
-        elif request.phase == 3:
-            products, search_activities, domain_text, model_label = await retrieval_agent_search(
-                request.message, traveler_id=request.customer_id, limit=5,
-            )
-        else:
-            products, search_activities = await search_fn(request.message, limit=5)
-        activities.extend(search_activities)
-
-        # Generate personalized response message
-        if domain_text:
-            # Custom MCP produced a domain readout (compare / FX / loyalty
-            # / price range / inventory) - that IS the answer. It
-            # names the specific trips it surfaced, so we don't tack on a
-            # generic "I also found N trips" suffix; the recommendation grid
-            # speaks for itself.
-            message = domain_text
-        elif products:
-            prices = [product.price for product in products]
-            lowest_price = min(prices)
-            highest_price = max(prices)
-            lowest = [
-                product.name
-                for product in products
-                if product.price == lowest_price
-            ]
-            lowest_names = " and ".join(lowest[:2])
-            message = (
-                f"I found {len(products)} trips within your filters, from "
-                f"${lowest_price:,.0f} to ${highest_price:,.0f} per traveler. "
-                f"{lowest_names} {'are' if len(lowest) > 1 else 'is'} the "
-                f"lowest-priced {'options' if len(lowest) > 1 else 'option'} "
-                f"at ${lowest_price:,.0f}; compare duration and live inventory "
-                "on the cards below."
-            )
-        else:
-            if request.phase == 2:
-                message = (
-                    "MCP ran the available explicit catalog tools but found no "
-                    "literal match. This request expresses intent rather than a "
-                    "catalog field or typed operation. Switch to Retrieval for "
-                    "semantic search and reranking."
-                )
-            elif request.phase == 1:
-                # Explain the actual boundary the prompt crossed. The canonical
-                # Phase 1 stretch is a compare + FX operation, while free-form
-                # intent prompts fail for a different reason.
-                if _wants_domain_tool(request.message):
-                    raw = (
-                        "Search summary:\n"
-                        "- SQLAgent only owns direct catalog filters and returned "
-                        "0 rows for this business operation.\n"
-                        "- Comparing packages side by side and converting each "
-                        "price requires reusable domain contracts, not another "
-                        "WHERE clause.\n"
-                        "- Next step: switch to MCP mode, where compare_packages "
-                        "and currency_convert are typed, auditable tools."
-                    )
-                else:
-                    raw = (
-                        "Search summary:\n"
-                        "- SQLAgent ran a keyword ILIKE on name/description/"
-                        "destination/operator in trip_packages and returned 0 rows.\n"
-                        "- The prompt expresses intent rather than a literal keyword "
-                        "that lives in a trip_packages column.\n"
-                        "- SQL filters match exact tokens, not meaning, so a "
-                        "natural-language wish slips straight through.\n"
-                        "- Next step: switch to Retrieval mode, which uses Cohere "
-                        "Embed v4 + pgvector + Cohere Rerank to read intent."
-                    )
-                message = raw
-            elif request.phase == 3 and _is_memory_recall_query(request.message):
-                # Keep the staged failure concise and deterministic. The
-                # absence of a memory tool is the lesson, not a model-generated
-                # apology for returning zero search results.
-                message = (
-                    "Retrieval understands the request, but it only searches the "
-                    "current prompt; it has no traveler profile or prior-turn "
-                    "memory. Switch to Production, where AgentCore Memory and "
-                    "Aurora RLS can recall the October Tokyo plan and saved "
-                    "preferences."
-                )
-            else:
-                message = "I couldn't find exact matches. Try different destinations, trip types, or travel dates."
-
-        # Generate contextual follow-up suggestions
-        follow_ups = generate_follow_ups(request.message, products, request.phase)
-        
-        return _complete_chat_turn(
-            ChatResponse(
-            message=message,
-            products=products if products else None,
-            order=None,
-            activities=activities,
-            follow_ups=follow_ups,
-            model_label=model_label,
-        ),
-            request.phase,
-            turn_started,
-        )
-
-    except HTTPException:
-        raise
-    except TravelerAuthorizationError as e:
-        log_error(context="traveler_authorization", error=str(e), phase=request.phase)
-        raise HTTPException(status_code=403, detail=str(e)) from e
-    except Exception as e:
-        error_ref = log_exception("chat_search")
-        activities.append(create_activity(
-            activity_type="error",
-            title="Error processing request",
-            details=f"The request failed. Reference {error_ref}.",
-            agent_name=agent_name,
-            agent_file=agent_file
-        ))
-
-        return _complete_chat_turn(
-            ChatResponse(
-            message="I encountered an error. Please try again or browse featured trips.",
-            products=None,
-            order=None,
-            activities=activities,
-            follow_ups=["Tokyo culture trip", "Beach resort for two", "City trips in Europe"]
-        ),
-            request.phase,
-            turn_started,
-            error=str(e),
-        )
+    else:
+        search = {1: sql_search, 2: mcp_search, 3: retrieval_agent_search}
+        response = await catalog_reply(request, search[request.phase])
+    return _complete_chat_turn(response, request.phase, started)
 
 
 # =============================================================================
@@ -2382,7 +1307,7 @@ class OrderRequest(BaseModel):
     # Phase 4 holds run inside the conversation's AgentCore Memory session, and the hold's
     # request id derives from this id, so a retry of the same hold is the same request. A hold
     # without one would open a new conversation each time and a retry would place a second hold.
-    conversation_id: str = Field(min_length=1, max_length=128)
+    conversation_id: str = Field(min_length=1, max_length=CONCIERGE_CONVERSATION_LIMIT)
     # The terms the traveler saw on the Hold action. An older client sends none and is told to
     # review the current price (409 quote_required); an unseen price is never approved.
     quote: Optional[HoldQuote] = None
@@ -2566,7 +1491,9 @@ class BookingRequest(BaseModel):
     booking_id: str = Field(min_length=1, max_length=50)
     phase: Literal[4] = 4
     traveler_id: str = Field(default=CURRENT_TRAVELER, min_length=1, max_length=50)
-    conversation_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
+    conversation_id: Optional[str] = Field(
+        default=None, min_length=1, max_length=CONCIERGE_CONVERSATION_LIMIT
+    )
 
 
 class BookingResponse(BaseModel):
@@ -2669,7 +1596,7 @@ async def read_booking(
 
 @router.get("/holds", response_model=OrderResponse)
 async def read_hold(
-    conversation_id: str = Query(min_length=1, max_length=128),
+    conversation_id: str = Query(min_length=1, max_length=CONCIERGE_CONVERSATION_LIMIT),
     product_id: str = Query(min_length=1, max_length=50),
     duration: str = Query(min_length=1, max_length=50),
     quantity: int = Query(ge=1, le=12),

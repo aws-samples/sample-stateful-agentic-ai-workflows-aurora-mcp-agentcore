@@ -6,7 +6,7 @@ import { requestJson } from '../api/request';
 import { AuthGate } from './AuthGate';
 import { useSession } from './SessionContext';
 import { AuthSession } from './session';
-import { fakeJwt, jordanTokens } from '../test/tokens';
+import { decoyTokens, fakeJwt, jordanTokens } from '../test/tokens';
 import { fetchSessionIdentity } from '../api/client';
 
 vi.mock('../api/client', () => ({ fetchSessionIdentity: vi.fn() }));
@@ -223,6 +223,49 @@ describe('AuthGate with sign-in configured', () => {
     vi.unstubAllGlobals();
     setBearerOrigin(null);
   });
+
+  it.each(['token_expired', 'sign_in_required'])(
+    'cancels a pending preference edit and ignores a late %s after another sign-in',
+    async code => {
+      const session = await signInAsJordan();
+      vi.mocked(fetchSessionIdentity).mockResolvedValue(
+        { traveler_id: 'trv_from_api', authentication: 'bearer' },
+      );
+      render(<AuthGate config={config}><Who /></AuthGate>);
+      await screen.findByTestId('who');
+      const refresh = vi.spyOn(session, 'refreshNow');
+      let answer!: (response: Response) => void;
+      const send = vi.fn().mockReturnValueOnce(new Promise(resolve => { answer = resolve; }))
+        .mockResolvedValue(new Response('{}'));
+      vi.stubGlobal('fetch', send);
+      setBearerOrigin('https://api.example.test');
+      try {
+        const edit = requestJson('https://api.example.test/api/memory/me/facts/meal', {
+          method: 'PATCH', body: JSON.stringify({ value: 'vegan' }),
+        }).catch(error => error);
+        const signal = send.mock.calls[0][1].signal;
+        await act(async () => { session.signOut(); });
+        const cancelled = signal.aborted;
+        await session.startSignIn();
+        const { state } = JSON.parse(values.get('meridian:auth:pkce')!);
+        const next = decoyTokens();
+        fetchFn.mockResolvedValueOnce(tokenResponse(next.accessToken, next.idToken));
+        await act(async () => { await session.handleCallback(`?code=c2&state=${state}`); });
+        await act(async () => {
+          answer(new Response(JSON.stringify({ code }), { status: 401 }));
+          await edit;
+        });
+        expect(send).toHaveBeenCalledOnce();
+        expect(refresh).not.toHaveBeenCalled();
+        expect(session.getState().traveler?.travelerId).toBe('trv_demo_decoy');
+        expect(cancelled).toBe(true);
+        expect(await edit).toMatchObject({ name: 'AbortError' });
+      } finally {
+        vi.unstubAllGlobals();
+        setBearerOrigin(null);
+      }
+    },
+  );
 
   it('shows a refused sign-in as a message on the sign-in screen', async () => {
     install();

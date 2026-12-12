@@ -24,6 +24,7 @@ import ssl
 import time
 import uuid
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 from decimal import Decimal
@@ -50,6 +51,9 @@ from backend.timing import clock, elapsed_ms
 
 DATA_API_CONNECT_TIMEOUT_SECONDS = 5
 DATA_API_READ_TIMEOUT_SECONDS = 60
+SHORT_CONNECT_SECONDS = 1
+SHORT_READ_SECONDS = 1.5
+_deadline: ContextVar[float | None] = ContextVar("data_api_deadline", default=None)
 DATA_API_RETRY_BACKOFF_SECONDS = (0.2, 0.4)
 _RETRYABLE_ERROR_CODES = frozenset({
     "ThrottlingException",
@@ -62,6 +66,19 @@ _RETRYABLE_ERROR_CODES = frozenset({
 
 # No connection to the Data API, or none in time: the request never left this process.
 CONNECT_ERRORS = (EndpointConnectionError, ConnectTimeoutError)
+
+
+@asynccontextmanager
+async def data_api_timeout(seconds: float):
+    """Bound the coroutine and the shielded SDK calls it starts, including in worker threads."""
+    end = time.monotonic() + seconds
+    parent = _deadline.get()
+    token = _deadline.set(end if parent is None else min(parent, end))
+    try:
+        async with asyncio.timeout(seconds):
+            yield
+    finally:
+        _deadline.reset(token)
 
 
 def _ended_by_tls_eof(exc: BaseException) -> bool:
@@ -334,18 +351,37 @@ class RDSDataClient:
         self.database = database or os.getenv("AURORA_DATABASE", "meridian")
         self.region = region or os.getenv("AWS_DEFAULT_REGION", "us-east-1")
         
-        self.client = boto3.client(
+        self.client = self._sdk_client(
+            DATA_API_CONNECT_TIMEOUT_SECONDS, DATA_API_READ_TIMEOUT_SECONDS,
+        )
+        self._short_client = self._sdk_client(SHORT_CONNECT_SECONDS, SHORT_READ_SECONDS)
+
+    def _sdk_client(self, connect: float, read: float) -> Any:
+        return boto3.client(
             "rds-data",
             region_name=self.region,
             config=Config(
                 # A re-sent statement runs twice inside one transaction: a claim insert
                 # collides with its own first run and a keyed insert fails as a duplicate.
                 retries={"total_max_attempts": 1, "mode": "standard"},
-                connect_timeout=DATA_API_CONNECT_TIMEOUT_SECONDS,
-                read_timeout=DATA_API_READ_TIMEOUT_SECONDS,
+                connect_timeout=connect,
+                read_timeout=read,
             ),
         )
     
+    def _call_api(self, method: str, retry: Callable[..., Any], **kwargs: Any) -> Any:
+        """Check the budget in the worker, after queueing. Always allow a bounded rollback."""
+        end = _deadline.get()
+        if end is None:
+            return retry(getattr(self.client, method), **kwargs)
+
+        # Leave room for the in-flight call to finish and for one rollback. An uncertain
+        # write cannot be retried inside a transaction. Lease release retries the whole unit.
+        io_seconds = SHORT_CONNECT_SECONDS + SHORT_READ_SECONDS
+        if method != "rollback_transaction" and time.monotonic() + 2 * io_seconds > end:
+            raise TimeoutError("Insufficient Data API time left for a call and rollback")
+        return getattr(self._short_client, method)(**kwargs)
+
     def _format_parameters(self, params: Optional[tuple]) -> List[Dict]:
         """Convert tuple parameters to RDS Data API format.
 
@@ -472,7 +508,7 @@ class RDSDataClient:
         call = call_unless_sent if transaction_id else call_with_retry
         if transaction_id:
             kwargs["transactionId"] = transaction_id
-        response = await run_blocking_shielded(call, self.client.execute_statement, **kwargs)
+        response = await run_blocking_shielded(self._call_api, "execute_statement", call, **kwargs)
 
         # Extract column names from metadata
         column_metadata = response.get("columnMetadata", [])
@@ -492,8 +528,8 @@ class RDSDataClient:
 
     def begin_transaction(self) -> str:
         """Open an RDS Data API transaction and return its id."""
-        response = call_with_retry(
-            self.client.begin_transaction,
+        response = self._call_api(
+            "begin_transaction", call_with_retry,
             resourceArn=self.cluster_arn,
             secretArn=self.secret_arn,
             database=self.database,
@@ -502,8 +538,8 @@ class RDSDataClient:
 
     def commit_transaction(self, transaction_id: str) -> None:
         """Commit, sending the commit again only if it never reached the Data API."""
-        call_unless_sent(
-            self.client.commit_transaction,
+        self._call_api(
+            "commit_transaction", call_unless_sent,
             resourceArn=self.cluster_arn,
             secretArn=self.secret_arn,
             transactionId=transaction_id,
@@ -511,8 +547,8 @@ class RDSDataClient:
 
     def rollback_transaction(self, transaction_id: str) -> None:
         try:
-            call_with_retry(
-                self.client.rollback_transaction,
+            self._call_api(
+                "rollback_transaction", call_with_retry,
                 resourceArn=self.cluster_arn,
                 secretArn=self.secret_arn,
                 transactionId=transaction_id,
@@ -674,6 +710,7 @@ class RDSDataClient:
         tx = await begin_transaction_shielded(
             self.begin_transaction, self.rollback_transaction)
         transaction_finished = False
+        audit_id = None
         try:
             if traveler_id is not None:
                 if authorization is None:
@@ -689,6 +726,7 @@ class RDSDataClient:
                     write_audit=write_audit,
                 )
                 timings.grant_ms = elapsed_ms(started)
+                audit_id = decision.audit_id
                 if not decision.allowed:
                     # Preserve the DENY evidence. Rolling the transaction back
                     # would erase the audit row together with the rejected
@@ -698,7 +736,7 @@ class RDSDataClient:
                     raise TravelerAuthorizationError(decision)
 
             started = clock()
-            await self._pin_rls_settings(tx, traveler_id, agent_type, authorization)
+            await self._pin_rls_settings(tx, traveler_id, agent_type, authorization, audit_id)
             await self._assume_app_role(tx, app_role, allow_unscoped)
             timings.rls_ms = elapsed_ms(started)
             yield tx
@@ -720,6 +758,7 @@ class RDSDataClient:
         traveler_id: Optional[str],
         agent_type: Optional[str],
         authorization: Optional[AuthorizationContext],
+        audit_id: Optional[str] = None,
     ) -> None:
         """Pin every transaction-local RLS setting in one Data API round trip.
 
@@ -736,6 +775,8 @@ class RDSDataClient:
                 ("app.authorization_provider", authorization.provider),
                 ("app.authorization_subject", authorization.subject_id),
             ])
+        if audit_id is not None:
+            settings.append(("app.authorization_audit_id", audit_id))
         await self.execute(
             "SELECT " + ", ".join(
                 f"set_config('{name}', %s, true)" for name, _ in settings

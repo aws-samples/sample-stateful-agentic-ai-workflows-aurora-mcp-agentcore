@@ -249,6 +249,24 @@ and hold no grant of their own; no password is set and no running workload chang
 when you intend to use rotation: the default `apply_migrations.py` listing skips it, and
 `--with-rotation` includes it.
 
+**Migration 035** adds the nullable foreign key `journey_executions.access_audit_id` to
+`traveler_access_audit`. New executions record the allow decision from their claim transaction.
+Older rows stay null because concurrent reads could have recorded other decisions for the
+same traveler. Apply this before updating the workflow or the journey reader.
+
+**Migration 036** updates `create_courtesy_hold` in place. New holds lock the catalog row
+while checking unit price, party total and capacity. Replays keep the original terms.
+The non-login function owner needs UPDATE on one column for the row lock. The grant is
+limited to the stored, generated `search_vector` column. Function ownership, EXECUTE
+grants and traveler policies stay in place. Both migrations have a five-second lock timeout.
+If either times out, check the blockers and retry that migration during a quieter period.
+
+Apply 035 and 036 in order, using a separate dry run and approval for each. Update the
+catalog target, then the AgentCore stack, then the web app. The Holds target and Workflow
+Runtime must agree on the receipt timestamps. The target reads the observation time in a
+statement after the insert. A reader that cannot verify a receipt preserves its saved
+request ID for reconciliation on resume.
+
 Migrations 024 and 025 rename the `journeys` store column to `journeys.snapshot_store` in two
 steps. 024 adds `snapshot_store` beside the old column with a trigger that keeps them equal; 025
 drops the old column and the trigger. A new database applies both in sequence before deployment. An existing

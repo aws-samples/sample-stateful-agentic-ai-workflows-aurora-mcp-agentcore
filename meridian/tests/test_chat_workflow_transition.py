@@ -3,21 +3,39 @@
 import asyncio
 
 import pytest
+from pydantic import ValidationError
 
 from backend.http_auth import HttpPrincipal
 from backend.routers.chat import (
+    BookingRequest,
     ChatRequest,
+    OrderRequest,
     Product,
-    _needs_saved_step_workflow,
-    _workflow_handoff_message,
     chat,
 )
+from backend.routers.chat_phases import _needs_saved_step_workflow, _workflow_handoff_message
 
 PRINCIPAL = HttpPrincipal(
     subject_id="test-client",
     traveler_id="trv_meridian_demo",
     authentication="test",
 )
+
+
+@pytest.mark.parametrize(("model", "params"), [
+    (ChatRequest, {"message": "Hello", "phase": 4}),
+    (OrderRequest, {"product_id": "PKG-1", "phase": 4}),
+    (BookingRequest, {"booking_id": "hold-1", "phase": 4}),
+])
+def test_phase_four_enforces_the_persisted_conversation_limit(model, params):
+    model(**params, conversation_id="a" * 50)
+    with pytest.raises(ValidationError, match="50"):
+        model(**params, conversation_id="a" * 51)
+
+
+def test_workflow_threads_can_still_use_the_full_request_limit():
+    request = ChatRequest(message="Plan", phase=5, conversation_id="a" * 128)
+    assert len(request.conversation_id) == 128
 
 
 def test_concierge_offers_recovery_without_teaching_instructions_or_starting_work(monkeypatch):

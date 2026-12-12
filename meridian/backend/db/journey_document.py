@@ -28,9 +28,9 @@ SELECT journey_id, traveler_id, snapshot_store, active_thread_id, status,
 
 EXECUTIONS_SQL = """
 SELECT execution_id, attempt, worker_id, status, started_at::TEXT, ended_at::TEXT,
-       lease_expires_at::TEXT
+       lease_expires_at::TEXT, access_audit_id
   FROM journey_executions WHERE journey_id = %s
- ORDER BY attempt
+ ORDER BY started_at, attempt, execution_id
 """
 
 SNAPSHOT_SQL = """
@@ -77,19 +77,12 @@ SELECT message_id, role, content, created_at
  ORDER BY created_at
 """
 
-# Every scoped read, this one included, writes an allow row, so the latest row is
-# always a recent read. The evidence is the last allow up to the moment the run was
-# admitted (see _authorization_bound): only an allow admits a run. A deny in that
-# window admitted nothing, and may be another caller's refused request for this
-# traveler (a backend 403 or the holds Lambda's grant check), so it is never shown
-# as the run's evidence.
-ADMITTING_DECISION = "allow"
+# A concurrent read can authorize the same traveler between admission and the claim.
+# Only the audit id saved in the claim transaction identifies this execution's grant.
 AUDIT_SQL = """
-SELECT audit_id, identity_provider, subject_id, principal, decision, reason,
-       decided_at
+SELECT audit_id, identity_provider, subject_id, principal, decision, reason, decided_at
   FROM traveler_access_audit
- WHERE requested_traveler_id = %s AND decided_at <= %s::timestamptz AND decision = %s
- ORDER BY decided_at DESC LIMIT 1
+ WHERE requested_traveler_id = %s AND audit_id = %s AND decision = %s
 """
 
 
@@ -161,6 +154,8 @@ def _workflow_document(
         "source": _channel_source(section, "workflow"),
         "conversation_id": folded.get("conversation_id"),
         "query": folded.get("query", ""),
+        # Older snapshots predate the typed flag. Leave those unspecified.
+        "recovery": folded.get("recovery"),
         "message": (
             "Your shortlist is saved. Resume to continue from the saved step."
             if pending else folded.get("response", "Workflow finished.")
@@ -245,7 +240,7 @@ async def assemble_journey_document(
         document["conversation"] = await _conversation(q, thread_id)
         document["hold"] = await _hold(q, journey_id, inline)
         document["authorization"] = await _authorization(
-            q, traveler_id, _authorization_bound(journey, document["executions"])
+            q, traveler_id, document["executions"]
         )
         document["session_stops"] = await _session_stops(q, journey_id)
         document["rls"] = _unavailable("no scoped probe run this session")
@@ -262,6 +257,7 @@ async def _executions(q, journey_id: str) -> Dict[str, Any]:
         "items": [
             {
                 "execution_id": r["execution_id"],
+                "access_audit_id": r.get("access_audit_id"),
                 "attempt": int(r["attempt"]),
                 "worker_id": r["worker_id"],
                 "runtime_session_id": runtime_ids(r["worker_id"])[0],
@@ -465,21 +461,13 @@ async def _hold(q, journey_id: str, inline: Any) -> Dict[str, Any]:
     }
 
 
-def _authorization_bound(journey: Dict[str, Any], executions: Dict[str, Any]) -> Optional[str]:
-    """When the run was admitted: its latest execution's start, else the journey's creation."""
-    starts = [
-        _iso(item["started_at"])
-        for item in executions.get("items", [])
-        if item.get("started_at")
-    ]
-    return max(starts) if starts else _iso(journey.get("created_at"))
-
-
-async def _authorization(q, traveler_id: str, admitted_at: Optional[str]) -> Dict[str, Any]:
-    rows = await q(AUDIT_SQL, (traveler_id, admitted_at, ADMITTING_DECISION))
+async def _authorization(q, traveler_id: str, executions: Dict[str, Any]) -> Dict[str, Any]:
+    items = executions.get("items", [])
+    audit_id = items[-1].get("access_audit_id") if items else None
+    rows = await q(AUDIT_SQL, (traveler_id, audit_id, "allow")) if audit_id else []
     if not rows:
         return {
-            **_unavailable("no allow decision recorded for this traveler before the run"),
+            **_unavailable("no allow decision linked to this execution"),
             "source": "traveler_access_audit",
         }
     row = rows[0]

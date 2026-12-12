@@ -34,29 +34,12 @@ function spanText(
     .toLowerCase();
 }
 
-function hasRecoveryRequest(state: MeridianShowcaseState): boolean {
-  const recoveryPattern = /flight.+cancell?ed|cancell?ed.+flight/i;
-  return (
-    recoveryPattern.test(state.lastPrompt ?? '') ||
-    state.messages.some(
-      (message) =>
-        message.role === 'user' && recoveryPattern.test(message.text),
-    )
-  );
-}
-
+/** The launch action and saved task carry intent. Earlier snapshots only have status. */
 export function deriveRecoveryStage(state: MeridianShowcaseState): RecoveryStage {
-  if (state.selectedPhase !== 5 || !hasRecoveryRequest(state) || state.error) {
-    return 'action';
-  }
+  if (state.selectedPhase !== 5 || state.error || state.workflowRecovery === false) return 'action';
   if (state.isLoading) return 'running';
   if (state.workflowStatus === 'paused') return 'saved';
-  if (
-    state.workflowStatus === 'resumed' ||
-    state.workflowStatus === 'complete'
-  ) {
-    return 'ready';
-  }
+  if (state.workflowStatus === 'resumed' || state.workflowStatus === 'complete') return 'ready';
   return 'action';
 }
 

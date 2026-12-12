@@ -54,6 +54,34 @@ def test_the_built_boto_client_does_not_retry_and_has_a_read_timeout():
     assert config.read_timeout == 60
 
 
+async def test_short_deadlines_are_task_local_and_leave_time_to_roll_back():
+    regular, short = SlowBoto(delay=0), SlowBoto(delay=0)
+    db = data_client(regular)
+    db._short_client = short
+    opened, ready = asyncio.Event(), asyncio.Event()
+
+    async def cancelled():
+        async with rds_data_client.data_api_timeout(10):
+            async with db.scoped_session(traveler_id=None):
+                opened.set()
+                await ready.wait()
+
+    task = asyncio.create_task(cancelled())
+    await asyncio.wait_for(opened.wait(), timeout=2)
+    await db.execute("SELECT 1")
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert regular.calls == ["statement"]
+    assert short.calls[0] == "begin" and short.calls[-1] == "rollback"
+    assert "commit" not in short.calls and "statement" in short.calls
+    with pytest.raises(TimeoutError):
+        async with rds_data_client.data_api_timeout(0.1):
+            await db.execute("SELECT 2")
+    assert short.calls[-1] == "rollback"
+    assert regular.calls == ["statement"]
+
+
 async def test_opening_a_scoped_session_does_not_block_the_event_loop():
     client = data_client(SlowBoto())
     ticks = 0

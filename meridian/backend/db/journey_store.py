@@ -31,13 +31,17 @@ JOURNEY_FOR_THREAD_SQL = """
 SELECT journey_id FROM journey_threads WHERE thread_id = %s
 """
 
+# Also taken by the holds target before cleanup tests for a live execution.
+# Seed 1 separates this journey lock from the thread and inventory locks (seed 0).
+LOCK_JOURNEY_SQL = "SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))"
+
 ABANDON_EXPIRED_SQL = """
 UPDATE journey_executions
-   SET status = 'abandoned', ended_at = CURRENT_TIMESTAMP
+   SET status = 'abandoned', ended_at = clock_timestamp()
  WHERE execution_id IN (
      SELECT execution_id FROM journey_executions
       WHERE thread_id = %s AND status = 'running'
-        AND lease_expires_at <= CURRENT_TIMESTAMP
+        AND lease_expires_at <= clock_timestamp()
       FOR UPDATE SKIP LOCKED
  )
 RETURNING journey_id
@@ -62,9 +66,10 @@ SELECT COALESCE(MAX(attempt), 0) + 1 AS next_attempt
 CLAIM_SQL = """
 INSERT INTO journey_executions
     (execution_id, journey_id, thread_id, attempt, worker_id, status,
-     lease_expires_at, started_at)
+     lease_expires_at, started_at, access_audit_id)
 VALUES (%s, %s, %s, %s, %s, 'running',
-        CURRENT_TIMESTAMP + (%s || ' seconds')::interval, clock_timestamp())
+        clock_timestamp() + (%s || ' seconds')::interval, clock_timestamp(),
+        NULLIF(current_setting('app.authorization_audit_id', true), ''))
 ON CONFLICT (thread_id) WHERE status = 'running' DO NOTHING
 RETURNING execution_id
 """
@@ -76,16 +81,20 @@ SELECT execution_id, worker_id, lease_expires_at
 """
 
 RENEW_SQL = """
-UPDATE journey_executions
-   SET lease_expires_at = CURRENT_TIMESTAMP + (%s || ' seconds')::interval
- WHERE execution_id = %s AND status = 'running'
-   AND lease_expires_at > CURRENT_TIMESTAMP
-RETURNING execution_id
+WITH locked AS MATERIALIZED (
+    SELECT execution_id, lease_expires_at, (%s || ' seconds')::interval AS extension
+      FROM journey_executions WHERE execution_id = %s AND status = 'running' FOR UPDATE
+)
+UPDATE journey_executions e
+   SET lease_expires_at = clock_timestamp() + locked.extension
+  FROM locked
+ WHERE e.execution_id = locked.execution_id AND locked.lease_expires_at > clock_timestamp()
+RETURNING e.execution_id
 """
 
 RELEASE_SQL = """
 UPDATE journey_executions
-   SET status = %s, ended_at = CURRENT_TIMESTAMP, lease_expires_at = NULL
+   SET status = %s, ended_at = clock_timestamp(), lease_expires_at = NULL
  WHERE execution_id = %s AND status = 'running'
 RETURNING execution_id
 """
@@ -225,6 +234,9 @@ async def claim_execution(
         Exception: Any database error other than losing the race. Losing is
             not an error: the insert declines and returns no row.
     """
+    # The production caller keeps this transaction open through the claim. Read the
+    # lease in a new statement so any cleanup already holding the lock has finished.
+    await db.execute(LOCK_JOURNEY_SQL, (journey_id,))
     abandoned = await db.execute(ABANDON_EXPIRED_SQL, (thread_id,))
     for journey in {row["journey_id"] for row in abandoned or []}:
         await db.execute(JOURNEY_SETTLED_SQL, ("abandoned", journey, journey))

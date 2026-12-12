@@ -40,6 +40,20 @@ step and the trace entries that follow it). A turn that does not complete is not
 stored in Aurora conversation memory, and any streamed text stays provisional;
 the Runtime's AgentCore Memory session keeps its own copy.
 
+Phase 4 prepares one document embedding for the combined user and assistant turn
+before the memory transaction. Semantic recall searches `trip_interactions`.
+Conversation history reads the individual messages in time order.
+
+The memory view ranks one value per normalized preference key. Traveler edits
+take precedence over seeded facts. Budget enforcement reads the effective
+budget keys separately from the display limit, in this order of priority:
+`budget_cap`, `budget`, `budget_ceiling`, `budget_range`, `per_person_range`.
+The application and Holds target use the upper bound of one positive USD
+amount or an ascending range, per traveler. They accept a dollar sign, US$,
+USD or bare figures, with optional thousands separators, cents and a k suffix.
+An unclear value, including a negative amount or a different currency, blocks
+the write. The whole-trip default applies only if all five keys are absent.
+
 MCP is orthogonal to the database transport. It defines governed tool contracts;
 an MCP server can use the Data API or PostgreSQL wire protocol internally.
 
@@ -68,6 +82,12 @@ node is a deterministic step in `nodes.py`. Its result carries a JSON delta of
 the state keys it changed and the spans it emitted. Folding the saved node
 results rebuilds the workflow state in any process, so nothing lives on the
 microVM between runs.
+
+The memory branch counts effective preferences, recent messages and similar
+interactions separately from catalog matches. For an open-ended query it can
+add up to three catalog topics from preferences and the traveler's prior
+requests. Only allowlisted topics pass into the search. The current query
+takes precedence when it already specifies a topic or an exclusion.
 
 Only a request that declares a recovery can reach `prepare_hold`. The Recovery desk sends
 `intent: "recovery"` on the chat request, the backend forwards it in the Runtime payload, and a
@@ -149,7 +169,18 @@ already do through `SET ROLE meridian_app`; the workflow code never does.
 index on `thread_id` where `status = 'running'`. The runner claims it before the
 Graph starts, renews it every 10 seconds against a 60-second lease, and releases
 it when the run ends. A dead worker cannot release, so its lease expires and the
-next claimant marks the execution abandoned.
+next claimant marks the execution abandoned. A claim and cleanup without an
+execution ID take the same transaction-scoped journey lock. Lease checks use
+`clock_timestamp()` so time spent waiting for locks counts. The claim records
+its authorization audit ID for the journey reader. A later profile read cannot
+replace that evidence.
+
+The runner shares the read made after claiming the lease with the Graph's
+initial restore. A final save error always triggers a fresh read. The previous
+worker lookup supplies restart information only. The lookup and audit write
+each have ten seconds and lease release has fifteen. These operations use
+short Data API connection and read timeouts with a single SDK attempt and
+reserve time for a rollback.
 
 Snapshot writes are fenced on that row. The insert statement reads the execution
 `FOR SHARE` and inserts only while it is still the thread's running one and its
@@ -185,13 +216,21 @@ counts confirmed bookings and unexpired holds against it and never changes the
 column, so every read that tells a traveler how many places are left calls
 `package_places_left(package_id)` (migration 020) instead of reading the column.
 The function runs as its owner, because bookings are scoped per traveler, and it
-returns counts only.
+returns counts only. Hybrid retrieval computes availability when hydrating
+the combined candidates. The lexical query ranks package IDs. The hold
+function locks the catalog row and verifies price, total and capacity together
+before a new reservation. A replay keeps the stored terms.
+
+Before reporting a hold, the workflow checks the returned request, booking
+and journey IDs, trip terms, replay flag, status and timestamps against the
+saved request. An incomplete or contradictory receipt leaves the outcome
+unknown. Resume reconciles the same request under the journey lock.
 
 ### Governed tools, compensation and the audit row
 
 The workflow searches the catalog, places holds and gives holds back through the Gateway, as the signed-in caller. `governed_tools.py` and `governed_hold.py` make the call with the caller's access token in `jwt` mode and sign it with the Runtime role in `iam` mode. The availability, memory recall and read-back reads are scoped Aurora reads under the workflow login, not Gateway calls.
 
-- `search` calls `MeridianCatalog___hybrid_trip_search`. The trace shows one Gateway span in place of the embedding, vector, lexical and rerank spans, because those steps run inside the catalog Lambda. A refusal or an outage fails the run with a code or a fixed phrase (the Runtime's `gateway_tool` error). The Gateway's own text goes only to a masked, shortened log line, and the workflow never searches in process instead.
+- Both `search` and `memory_recall` call `MeridianCatalog___hybrid_trip_search`. The trace shows one Gateway span in place of the embedding, vector, lexical and rerank spans, because those steps run inside the catalog Lambda. A refusal or an outage fails the run with a code or a fixed phrase (the Runtime's `gateway_tool` error). The Gateway's own text goes only to a masked, shortened log line, and the workflow never searches in process instead.
 - `hold` calls `MeridianHolds___create_courtesy_hold`, as above. A refusal shows as a fixed phrase such as `the Gateway policy denied the call`, not the Gateway's message.
 - When a later step fails, the runner calls `MeridianHolds___release_hold` with the saved request ID, the journey ID and this run's execution ID, for the hold this run placed. In one transaction the Lambda sets the traveler's row security scope, claims the worker's lease for that journey, reads the hold and releases it only while it is held. Another traveler's hold reads as `hold_not_found`; a confirmed booking is refused as `booking_not_held`; a lapsed lease or a lease on another journey answers `execution_lease_lost` or `journey_not_owned` and leaves the hold in place. A release that names no execution is refused as `execution_lease_held` while the journey has a running execution with an unexpired lease, and is allowed once the run ended (the cleanup scripts rely on this).
 - A release that did not happen never replaces the error that triggered it. The Runtime's error event for the failed run carries a `hold_release` phrase (the backend copies it onto the error it raises and adds one plain sentence about the hold to the 409 or 503 the traveler sees; the journey read shows the booking status): `hold not released: <code>` for a refusal, `hold left in place: another worker owns this run`, `hold not released: the release call was not sent`, `hold not released: the saved state has no hold request id` or `hold not released: the saved state has no journey id` (no call is made), or `hold release unconfirmed: the release call failed` when the outcome is not known. A run that lost its lease, or whose hold outcome is unknown, makes no release call. An unreleased hold lapses at its expiry.
@@ -215,11 +254,12 @@ different places:
   a run is finished when `synthesize` is among the completed nodes, whatever the
   Graph's own status says. The same rule guards a resume (a finished thread answers
   "already finished", not "no pending saved step"), and it decides what a failed
-  save means. If the save Strands makes when the invocation ends fails after
-  `synthesize` completed, the run still reports its result, keeps its hold and
-  leaves the newest snapshot marked `executing` with no next step; `snapshot_finished`
-  reads that snapshot as a finished run. A failed save before `synthesize` gives the
-  hold back as before.
+  save means. If the final save fails, the runner reads the newest snapshot again.
+  It reports success only if this execution saved a completed `synthesize` with no
+  pending step. Otherwise it preserves the hold and asks the traveler to re-read
+  the journey. A resume can finish the summary without placing another hold.
+  A failed save before `synthesize` gives the hold back as before.
+
 ### The Strands pin
 
 The pin is `strands-agents==1.57.2` in `requirements.in`, and both AgentCore
@@ -233,8 +273,10 @@ proofs.
 
 `POST /api/journeys/{journey_id}/stop-session` stops the Runtime session for the
 journey's active thread. The thread comes from the journey under RLS, never from
-the request. The backend then reads the newest snapshot and execution under a
-row lock and records the stop in `workflow_session_stops` as:
+the request. The backend locks the execution first, then reads the newest
+snapshot in a separate statement. Under Read Committed it sees a final
+save that committed while it waited. It records one of these states in
+`workflow_session_stops`.
 
 - `waiting`: the execution was paused, neither running nor finished, usually
   waiting for the traveler's review.

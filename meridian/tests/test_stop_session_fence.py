@@ -184,6 +184,23 @@ def lock_timeout():
         "ExecuteStatement")
 
 
+async def test_the_worker_completes_while_the_stop_waits_for_the_execution_lock(world, monkeypatch):
+    db, _ = world
+    db.add_execution("running")
+    db.snapshot = snapshot(["hold"], "executing")
+    execute = db.execute
+
+    async def commit_on_lock(sql, *args, **kwargs):
+        if sql == journeys.LOCK_LATEST_EXECUTION_SQL:
+            db.snapshot = snapshot(["hold", "synthesize"], "completed")
+        return await execute(sql, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", commit_on_lock)
+    reply = await journeys.stop_session(JOURNEY, JORDAN, None)
+    assert reply["stopped_during"] == "finished" and reply["last_step"] == "synthesize"
+    assert db.journey_status == "succeeded"
+
+
 @pytest.mark.parametrize("completed, graph_status, expected", [
     (["classify", "synthesize"], "completed", True),
     (["classify", "hold", "synthesize"], "failed", True),

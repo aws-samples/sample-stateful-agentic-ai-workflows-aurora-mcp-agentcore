@@ -51,6 +51,7 @@ class GatewayFake:
     journey_guard: bool = False
     garbled_release: bool = False
     replayed_releases: int = 0
+    journey_id: str = "jrn_test"
 
     def __call__(self, name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         self.calls.append({"tool": name, **arguments})
@@ -65,6 +66,10 @@ class GatewayFake:
         replayed = arguments["holdRequestId"] in self.receipts
         receipt = self.receipts.setdefault(arguments["holdRequestId"], {
             "bookingId": arguments["bookingId"], "status": "held",
+            "journeyId": self.journey_id, "holdRequestId": arguments["holdRequestId"],
+            "packageId": arguments["packageId"], "duration": arguments["duration"],
+            "travelers": arguments["travelers"],
+            "totalAmount": f"{arguments['totalCents']/100:.2f}",
             "expiresAt": "2026-10-06T20:15:00Z", "createdAt": "2026-10-06T20:00:00Z",
             "observedAt": "2026-10-06T20:00:01Z",
         })

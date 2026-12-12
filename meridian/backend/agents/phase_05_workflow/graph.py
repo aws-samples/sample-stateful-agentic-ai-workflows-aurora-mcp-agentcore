@@ -222,10 +222,32 @@ class ResumableStorage:
 
     def __init__(self, storage: Storage) -> None:
         self._storage = storage
+        self._initial: Optional[Tuple[str, Optional[bytes]]] = None
+        self._written: Optional[Tuple[str, bytes]] = None
+
+    async def read_after_claim(self, key: str) -> Optional[bytes]:
+        """Share the raw post-claim read with Strands' first restore, including a miss."""
+        data = await self._storage.read(key)
+        self._initial = (key, data)
+        return data
+
+    async def read_for_execution(self, key: str) -> Optional[bytes]:
+        """Read back the latest row, bypassing the restore copy and checking its writer."""
+        read_owned = getattr(self._storage, "read_for_execution", None)
+        if read_owned is not None:
+            return await read_owned(key)
+        # A plain Strands store has no execution column. Only accept a write acknowledged
+        # through this run's wrapper, and only if it is still the latest value.
+        data = await self._storage.read(key)
+        return data if self._written == (key, data) else None
 
     async def write(self, key: str, data: bytes) -> None:
         """Store ``data`` under ``key`` in the wrapped storage."""
         await self._storage.write(key, data)
+        self._written = (key, data)
+        if self._initial and self._initial[0] == key:
+            # The traveler's choice can be recorded between the claim and restore.
+            self._initial = (key, data)
 
     async def read(self, key: str) -> Optional[bytes]:
         """Read ``key``, deactivating a fully answered interrupt state.
@@ -237,7 +259,11 @@ class ResumableStorage:
             The stored bytes, re-serialized only when the interrupt state was
             rewritten; None when nothing is stored under ``key``.
         """
-        data = await self._storage.read(key)
+        if self._initial and self._initial[0] == key:
+            data = self._initial[1]
+            self._initial = None
+        else:
+            data = await self._storage.read(key)
         if data is None:
             return None
         try:
@@ -254,6 +280,7 @@ class ResumableStorage:
     async def delete(self, key: str) -> None:
         """Delete ``key`` from the wrapped storage."""
         await self._storage.delete(key)
+        self._initial = self._written = None
 
     async def list(self, query: str = "") -> List[str]:
         """List the wrapped storage's keys that start with ``query``."""

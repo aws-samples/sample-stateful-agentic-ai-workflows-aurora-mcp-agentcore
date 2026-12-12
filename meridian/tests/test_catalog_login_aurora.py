@@ -76,6 +76,19 @@ async def test_region_inventory_counts_what_aurora_counts(catalog):
     assert result["total_departure_slots"] == slots
 
 
+async def test_lexical_results_load_places_only_after_fusion(catalog):
+    rows = catalog.execute(catalog.LEXICAL_SQL, ("Tokyo", 4))
+    assert rows and all(set(row) == {"package_id", "lexical_score"} for row in rows)
+    merged = catalog.merge_by_package([{"package_id": rows[0]["package_id"]}], rows)
+    hydrated = catalog._hydrate(merged)
+    assert len(hydrated) == len(rows)
+    for row in hydrated:
+        [stored] = await _master(
+            "SELECT package_places_left(%s) AS availability", (row["package_id"],),
+        )
+        assert row["availability"] == stored["availability"]
+
+
 async def test_hybrid_search_keeps_to_the_ceiling_and_to_packages_with_places(catalog):
     result = catalog.hybrid_trip_search(
         {"query": "quiet boutique city stay in Tokyo under $3,000", "limit": 5})

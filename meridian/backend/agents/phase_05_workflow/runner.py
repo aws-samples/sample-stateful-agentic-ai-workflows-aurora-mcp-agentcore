@@ -52,15 +52,16 @@ from backend.agents.phase_05_workflow.state import (
 )
 from backend.audit_vocabulary import ToolCall
 from backend.db.journey_store import ExecutionClaim, ExecutionLeaseLostError
+from backend.db.rds_data_client import data_api_timeout
 
 logger = logging.getLogger(__name__)
 
 LEASE_SECONDS = 60
 HEARTBEAT_SECONDS = 10
 WORKER_ID = f"worker-{uuid.uuid4().hex[:8]}"
-# The longest the run waits for its audit row. The Data API client allows 60 s per attempt and
-# retries, so a stalled write would otherwise hold the run's exit.
+# These budgets include the shielded SDK call and allowance for a transaction rollback.
 AUDIT_WRITE_SECONDS = 10
+PREVIOUS_WORKER_SECONDS = 10
 # Missed beats a run survives before it stops: the heartbeat gives up this many beats before the
 # lease would lapse. A renew that started at t extends the lease to at least t + LEASE_SECONDS,
 # so the run stops at t + LEASE_SECONDS - 2 beats and has two beats (20 s at the defaults) to
@@ -503,7 +504,7 @@ class WorkflowRunner:
         attempts = 0
         failure: Optional[Exception] = None
         try:
-            async with asyncio.timeout(RELEASE_SECONDS):
+            async with data_api_timeout(RELEASE_SECONDS):
                 for delay in (*RELEASE_RETRY_DELAYS, None):
                     attempts += 1
                     try:
@@ -544,7 +545,7 @@ class WorkflowRunner:
                 traveler_id=command.traveler_id, subject=command.caller_subject,
                 tool_calls=tuple(calls), turn_error=turn_error_for(error), rows_returned=rows,
             )
-            async with asyncio.timeout(AUDIT_WRITE_SECONDS):
+            async with data_api_timeout(AUDIT_WRITE_SECONDS):
                 await self._auditor.record(record)
         except Exception:
             logger.exception(
@@ -600,9 +601,6 @@ class WorkflowRunner:
     async def _execute(self, command, journey_id, claim, after_pause) -> Dict[str, Any]:
         # The pre-claim read only refuses obvious conflicts; every decision below
         # uses the snapshot as it stands now that this execution holds the lease.
-        prior = await self._read_snapshot(command)
-        _check_thread_owner(prior, command)
-        _check_against(prior, command, claimed=True)
         write_ms: List[int] = []
         storage = ResumableStorage(
             self._storage_for(
@@ -613,6 +611,10 @@ class WorkflowRunner:
                 write_ms.append,
             )
         )
+        raw = await storage.read_after_claim(snapshot_key(command.thread_id))
+        prior = json.loads(raw) if raw else None
+        _check_thread_owner(prior, command)
+        _check_against(prior, command, claimed=True)
         prior = await self._record_choice(storage, command, prior)
         # The choice is saved through this storage too, but it is not a node's snapshot.
         # Keeping its time would shift every later node onto its predecessor's write.
@@ -632,14 +634,8 @@ class WorkflowRunner:
         completed_before = set(
             (prior or {}).get("data", {}).get("state", {}).get("completed_nodes") or []
         )
-        await self._invoke(graph, self._task(command, journey_id, prior), command, claim)
-        previous = (
-            await self._lease.previous_worker(
-                command.traveler_id, command.thread_id, claim.execution_id
-            )
-            if command.resume
-            else None
-        )
+        await self._invoke(graph, self._task(command, journey_id, prior), command, claim, storage)
+        previous = await self._previous_worker(command, claim) if command.resume else None
         result = self._outcome(
             command=command,
             graph=graph,
@@ -652,15 +648,24 @@ class WorkflowRunner:
             await after_pause(result, claim)
         return result
 
-    async def _invoke(
-        self, graph: Any, task: Any, command: WorkflowCommand, claim: ExecutionClaim
-    ) -> None:
-        """Run the graph; a failure gives back the run's hold unless the run already finished.
+    async def _previous_worker(
+        self, command: WorkflowCommand, claim: ExecutionClaim
+    ) -> Optional[str]:
+        """Restart telemetry must not change the outcome of an already saved run."""
+        try:
+            async with data_api_timeout(PREVIOUS_WORKER_SECONDS):
+                return await self._lease.previous_worker(
+                    command.traveler_id, command.thread_id, claim.execution_id
+                )
+        except Exception:
+            logger.warning("execution_id=<%s> | previous worker unavailable", claim.execution_id)
+            return None
 
-        A failed save after ``synthesize`` cannot undo a finished run, and giving the hold
-        back would contradict the answer the traveler is about to read. The run stands as
-        finished (see ``run_finished``) and the failure is logged.
-        """
+    async def _invoke(
+        self, graph: Any, task: Any, command: WorkflowCommand, claim: ExecutionClaim,
+        storage: ResumableStorage,
+    ) -> None:
+        """After synthesis, preserve the hold and require durable evidence of completion."""
         try:
             await graph.invoke_async(task)
         except (ExecutionLeaseLostError, HoldOutcomeUnknown):
@@ -668,12 +673,13 @@ class WorkflowRunner:
         except Exception as exc:
             completed = (node.node_id for node in graph.state.completed_nodes)
             if isinstance(exc, StorageError) and run_finished(completed):
-                logger.error(
-                    "execution_id=<%s>, thread_id=<%s> | the last saved step failed to save "
-                    "after the run finished; the run stands as finished and its hold is kept",
-                    claim.execution_id, command.thread_id, exc_info=True,
-                )
-                return
+                if await _saved_summary(storage, command):
+                    logger.warning("execution_id=<%s> | verified saved summary after a "
+                                   "final write error", claim.execution_id)
+                    return
+                if fold_state(graph.state).get("hold_id"):
+                    _attach_release_note(exc, "hold left in place: the final save is unconfirmed")
+                raise
             note = await self._compensate(graph, command.thread_id, claim.execution_id)
             if note is not None:
                 _attach_release_note(exc, note)
@@ -797,6 +803,17 @@ class WorkflowRunner:
                 "The summary below describes the whole journey.\n\n" + state.get("response", "")
             ),
         }
+
+
+async def _saved_summary(storage: ResumableStorage, command: WorkflowCommand) -> bool:
+    """The last node save can succeed even when the later invocation-end save fails."""
+    try:
+        raw = await storage.read_for_execution(snapshot_key(command.thread_id))
+        snapshot = json.loads(raw) if raw else None
+        return snapshot_finished(snapshot) and not next_nodes(snapshot)
+    except Exception:
+        logger.warning("thread_id=<%s> | could not verify the final save", command.thread_id)
+        return False
 
 
 def _consume_result(task: "asyncio.Task[Any]") -> None:

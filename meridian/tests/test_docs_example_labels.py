@@ -4,7 +4,7 @@ from pathlib import Path
 
 MERIDIAN = Path(__file__).resolve().parents[1]
 ROOT = MERIDIAN.parent
-HOOK = (MERIDIAN / "frontend" / "src" / "showcase" / "hooks" / "useMeridianShowcase.ts"
+HOOK = (MERIDIAN / "frontend" / "src" / "showcase" / "hooks" / "useShowcaseConnection.ts"
         ).read_text(encoding="utf-8")
 GRAPH = (MERIDIAN / "examples" / "langgraph" / "pause_resume_graph.py").read_text(encoding="utf-8")
 DOCS = {
@@ -27,12 +27,13 @@ def test_the_briefing_row_does_not_claim_the_view_makes_no_service_calls():
 
     assert "makes no service calls" not in row
     assert "health endpoint" in row and "catalog" in row and "profile" in row
-    assert "every 30 seconds" in row
+    assert "every minute" in row and "five minutes" in row and "focus" in row
 
 
 def test_the_polling_the_row_describes_is_what_the_shared_hook_does():
     assert "fetchHealth" in HOOK and "fetchProducts" in HOOK and "fetchMemoryProfile" in HOOK
-    assert "}, 30000);" in HOOK and "if (!document.hidden" in HOOK
+    assert "HEALTH_INTERVAL_MS = 60_000" in HOOK and "if (!document.hidden" in HOOK
+    assert "CATALOG_MAX_AGE_MS = 5 * 60_000" in HOOK and "background('focus')" in HOOK
 
 
 def test_no_guide_calls_the_graph_example_a_second_implementation_of_the_workflow():

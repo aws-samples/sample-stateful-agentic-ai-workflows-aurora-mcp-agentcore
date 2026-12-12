@@ -1,11 +1,12 @@
 """Every relative link and image in the tracked Markdown resolves, heading anchors included."""
 
 import re
+import subprocess
+import sys
 from pathlib import Path
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[2]
-SKIPPED_DIRS = {"node_modules", "venv", ".git", ".local", ".superpowers", "dist", "build"}
 LINK = re.compile(
     r"!?\[[^\]\n]*\]\((?:<([^>\n]+)>|([^)\s]+))(?:\s+\"[^\"]*\")?\)")
 HTML = re.compile(r"""(?:href|src)="([^"]+)\"""")
@@ -15,9 +16,8 @@ EXTERNAL = ("http://", "https://", "mailto:", "tel:")
 
 
 def markdown_files() -> list[Path]:
-    return sorted(
-        path for path in ROOT.rglob("*.md")
-        if not SKIPPED_DIRS & set(path.relative_to(ROOT).parts))
+    files = subprocess.check_output(["git", "ls-files", "-z", "--", "*.md"], cwd=ROOT)
+    return [ROOT / name for name in files.decode("utf-8").split("\0") if name]
 
 
 def visible_lines(text: str) -> list[str]:
@@ -78,6 +78,18 @@ def broken_links() -> list[str]:
 
 def test_every_relative_link_and_image_in_the_markdown_resolves():
     assert broken_links() == []
+
+
+def test_the_scanner_only_reads_tracked_markdown(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    tracked = tmp_path / "tracked guide.md"
+    tracked.write_text("# Guide", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "--", tracked.name], cwd=tmp_path, check=True)
+    generated = tmp_path / "cdk.out" / "asset" / "README.md"
+    generated.parent.mkdir(parents=True)
+    generated.write_text("[a](missing.md)", encoding="utf-8")
+    assert markdown_files() == [tracked]
 
 
 def test_the_scanner_sees_links_headings_and_skips_code_fences(tmp_path):

@@ -62,6 +62,16 @@ def test_the_default_still_comes_from_the_environment(monkeypatch):
     assert holds.saved_ceiling_cents([], 2) == 123400
 
 
+def test_the_two_scoped_queries_select_the_same_keys_without_a_display_limit():
+    from backend.memory.store import BUDGET_SQL
+
+    assert holds.PREFERENCES_SQL.replace(":traveler", "%s") == BUDGET_SQL
+    assert "LIMIT" not in BUDGET_SQL
+    assert holds.BUDGET_KEYS == backend_budget.BUDGET_KEYS
+    for key in backend_budget.BUDGET_KEYS:
+        assert f"'{key}'" in BUDGET_SQL
+
+
 @pytest.mark.parametrize("implementation", IMPLEMENTATIONS)
 def test_a_non_finite_amount_is_unclear_and_never_raises(monkeypatch, implementation):
     """Defense in depth: even a parser that returned infinity cannot crash a caller."""

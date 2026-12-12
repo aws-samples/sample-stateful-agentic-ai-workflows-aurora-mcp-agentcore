@@ -22,7 +22,7 @@ Resume execution without duplicating the business action.
 | [`governed_tools.py`](governed_tools.py) | Calls the catalog search through the Gateway with the signed-in caller's token and keeps the list of Gateway calls a run made. |
 | [`run_audit.py`](run_audit.py) | Writes one audit row per run, naming the verified Cognito subject (in `jwt` mode), the Gateway calls and the ending error. |
 | [`packages.py`](packages.py) | Reads the ranked package and an available duration out of workflow state. |
-| [`memory_recall.py`](memory_recall.py) | Reads saved preferences, session turns and similar trips from Aurora, then searches the catalog. |
+| [`memory_recall.py`](memory_recall.py) | Reads saved preferences, session turns and similar trips from Amazon Aurora. The node passes selected trip topics to the same Gateway search as the other branches. |
 
 ## Inside the Runtime
 

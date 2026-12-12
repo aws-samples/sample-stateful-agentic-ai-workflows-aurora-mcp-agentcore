@@ -293,4 +293,4 @@ async def test_a_claims_failure_ends_as_a_claims_failure_not_an_unknown_hold_out
     nodes = WorkflowNodes(fake_search, fake_availability)
     nodes._prepare_governed_hold = AsyncMock()
     with caller_token_scope("tok"), pytest.raises(CallerClaimsError):
-        await nodes._place_hold({"packageId": "x"})
+        await nodes._place_hold({"packageId": "x"}, "jrn_test")

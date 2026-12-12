@@ -21,33 +21,32 @@ DEFAULT_CENTS = 400000
 # ("Prefers $2k-3.5k per person"). The first key present in this order decides; a lower
 # key never overrides it, even when the first one cannot be read.
 BUDGET_KEYS = ("budget_cap", "budget", "budget_ceiling", "budget_range", "per_person_range")
-NUMBER = re.compile(r"(\d+(?:\.\d+)?)(k\b)?", re.I)
-THOUSANDS_COMMA = re.compile(r"(?<=\d),(?=\d{3}\b)")
-US_PREFIX = re.compile(r"(?<![A-Za-z])US\s?\$", re.I)
-# Another currency, written as a symbol, an ISO code or a word, makes a budget unclear.
-# "won" and "real" are also English words, so they count only straight after a figure.
-OTHER_CURRENCY = re.compile(
-    r"[A-Za-z]\$|[\u20a0-\u20bf\u00a2-\u00a5]"
-    r"|\b(?:EUR|GBP|JPY|CNY|CAD|AUD|NZD|CHF|INR|MXN|BRL|SGD|HKD|KRW|SEK|NOK|DKK|AED|ZAR"
-    r"|PLN|THB|TWD|CZK|HUF|ILS|IDR|MYR|VND|PHP)\b"
-    r"|\b(?:euros?|pounds?|sterling|yen|yuan|renminbi|rupees?|rupiah|pesos?|baht|francs?"
-    r"|reais|rand|liras?|lire|krona|kronor|krone|kroner|kronur|zlotys?|zloty|forints?"
-    r"|shekels?|dirhams?|ringgit|dong|rubles?|roubles?|dinars?|riyals?|rials?"
-    r"|(?:canadian|australian|new zealand|hong kong|singapore|singaporean|taiwan|taiwanese"
-    r"|mexican|nz|hk)\s+dollars?)\b"
-    r"|(?:(?<=\d)|(?<=\dk))\s*(?:won|reals?)\b",
-    re.I,
+# Validate the whole preference. An unknown currency or unit is never treated as USD.
+AMOUNT = re.compile(
+    r"(?<![\w.])(?:(?P<prefix>US\s?\$|USD|\$)\s*)?"
+    r"(?P<number>(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?)"
+    r"(?P<thousands>k)?(?:\s*(?P<suffix>USD))?(?!\w)",
+    re.I | re.ASCII,
 )
-# ".5k" is not read as 5k, and nothing is read from a figure that no budget could be.
-LEADING_DOT = re.compile(r"(?<!\d)\.\d")
+RANGE_JOIN = re.compile(r"\s*(?:-|\u2013|\u2014|to)\s*", re.I)
+# Preserve saved phrases such as "Prefers $2k-3.5k per person" and "Max $3,500".
+INTRO = re.compile(
+    r"(?:(?:[a-z ]+, )?(?:(?:my|our|a|the) )?(?:real )?"
+    r"(?:budget(?: cap| ceiling| range)?|price range|limit|cap)(?: is| of| at)?\s*[:=]?\s*)?"
+    r"(?:max(?:imum)?|about|around|approx\.?|approximately|roughly|prefer(?:s|red)?|under|"
+    r"no more than|up to|at most|less than|between|capped at)?",
+    re.I | re.ASCII,
+)
+TAIL = re.compile(
+    r"(?:(?:US )?dollars?\s*)?(?:(?:per |a |/ ?)(?:person|travell?er|adult)|each|pp|"
+    r"max(?:imum)?|keep it low)?\.?",
+    re.I | re.ASCII,
+)
+PARTY_COUNT = re.compile(
+    r"(?:, ?| (?:for )?)[1-9][0-9]* (?:kids?|adults?|people|children|travell?ers?)\.?$", re.I
+)
 MAX_BUDGET_USD = 10_000_000
-USD_SUFFIX = re.compile(r"\s*USD\b", re.I)
-USD_BEFORE = re.compile(r"(?<![A-Za-z])USD\s*$", re.I)
-RANGE_JOIN = re.compile(
-    r"\s*(?:USD)?\s*(?:-|\u2013|\u2014|to)\s*\$?\s*(?:USD)?\s*", re.I
-)
-# A saved budget is one dollar amount or one range: marked amounts ($, US$, USD) win over bare
-# figures; a single bare figure or range counts as dollars. Anything else is unclear.
+
 
 def default_budget_cents(env: Mapping[str, str | None] | None = None) -> int:
     """Validate the whole-trip default shared by release configuration and callers."""
@@ -60,66 +59,60 @@ def default_budget_cents(env: Mapping[str, str | None] | None = None) -> int:
     return ceiling
 
 
-def _is_marked(text: str, match: re.Match) -> bool:
-    """Whether a figure carries ``$`` or ``USD`` before or after it."""
-    before = text[:match.start()]
+def _amount(match: re.Match) -> float:
+    """The grammar has already limited the fractional part to cents."""
+    value = float(match["number"].replace(",", ""))
+    return value * 1000 if match["thousands"] else value
+
+
+def _budget_text(text: str) -> str:
+    """A trailing party count is distinct from a marked per-traveler amount."""
+    text = " ".join(text.split())
+    return PARTY_COUNT.sub("", text) if "$" in text or "usd" in text.lower() else text
+
+
+def _valid_intro(intro: str, first: re.Match) -> bool:
+    # A leading clause may set another currency. A bare number after it has no USD basis.
+    if "," in intro and not (first["prefix"] or first["suffix"]):
+        return False
+    return INTRO.fullmatch(intro) is not None
+
+
+def _valid_amounts(amounts: list[float]) -> bool:
     return (
-        before.rstrip().endswith("$")
-        or USD_BEFORE.search(before) is not None
-        or USD_SUFFIX.match(text, match.end()) is not None
+        all(0 < value <= MAX_BUDGET_USD for value in amounts)
+        and amounts[0] <= amounts[-1]
     )
 
 
-def _spread_marks(marked: list[bool], joined: list[bool]) -> list[bool]:
-    """A figure joined to a marked one is marked too: the later figure of ``$100 to 200``."""
-    spread = list(marked)
-    for i in range(1, len(spread)):
-        spread[i] = spread[i] or (joined[i - 1] and spread[i - 1])
-    for i in reversed(range(len(spread) - 1)):
-        spread[i] = spread[i] or (joined[i] and spread[i + 1])
-    return spread
-
-
 def parse_usd_amounts(text: str) -> list[float] | None:
-    """The one US dollar amount or one joined range in ``text``, or None when it is not clear.
+    """Read one positive USD amount or an ascending range from a saved preference.
 
-    Figures that carry ``$``, ``US$`` or ``USD`` (before or after) are the only ones used when
-    any exist. Otherwise a single bare figure, or a single bare joined range, counts as dollars.
-    A range is two figures joined by ``-``, an en dash or ``to``. A ``k`` suffix means thousands.
-    More than one amount or range, a figure of zero, another currency (a symbol, an ISO code
-    or a word such as ``yen``), a figure written ``.5k``, a figure above ``MAX_BUDGET_USD`` or
-    one too large to be finite, or no figure is None.
-
-    Returns:
-        ``[amount]`` or ``[low, high]`` in dollars, or None.
+    Each amount can be bare or marked with $, US$ or USD. Commas group thousands,
+    a decimal point introduces one or two digits, and k multiplies by 1,000.
+    Check both the words around the amount and the entire span between bounds.
     """
-    text = US_PREFIX.sub("$", THOUSANDS_COMMA.sub("", text))
-    found = list(NUMBER.finditer(text))
-    if not found or OTHER_CURRENCY.search(text) or LEADING_DOT.search(text):
+    text = _budget_text(text)
+    figures = list(AMOUNT.finditer(text))
+    if len(figures) not in (1, 2):
         return None
-    joined = [
-        RANGE_JOIN.fullmatch(text[a.end():b.start()]) is not None
-        for a, b in zip(found, found[1:], strict=False)
-    ]
-    marked = [_is_marked(text, match) for match in found]
-    chosen = _spread_marks(marked, joined) if any(marked) else [True] * len(found)
-    picked = [i for i, keep in enumerate(chosen) if keep]
-    amounts = [
-        float(found[i].group(1)) * (1000 if found[i].group(2) else 1) for i in picked
-    ]
-    one_range = len(picked) == 2 and picked[1] == picked[0] + 1 and joined[picked[0]]
-    if min(amounts) <= 0 or not (len(picked) == 1 or one_range):
+    if len(figures) == 2 and not RANGE_JOIN.fullmatch(text[figures[0].end():figures[1].start()]):
         return None
-    if not all(math.isfinite(amount) and amount <= MAX_BUDGET_USD for amount in amounts):
+    if any((m["prefix"] or "").upper() == "USD" and m["suffix"] for m in figures):
         return None
-    return amounts
+    if not _valid_intro(text[:figures[0].start()].rstrip(), figures[0]):
+        return None
+    if not TAIL.fullmatch(text[figures[-1].end():].lstrip()):
+        return None
+    amounts = [_amount(figure) for figure in figures]
+    return amounts if _valid_amounts(amounts) else None
 
 
 def _first_budget_text(facts: list[dict]) -> str | None:
     """The value of the highest-priority budget fact present, or None when there is none."""
     by_key: dict[str, str] = {}
     for fact in facts:
-        by_key.setdefault(str(fact.get("key", "")).lower(), str(fact.get("value", "")))
+        by_key.setdefault(str(fact.get("key", "")).strip().lower(), str(fact.get("value", "")))
     return next((by_key[key] for key in BUDGET_KEYS if key in by_key), None)
 
 

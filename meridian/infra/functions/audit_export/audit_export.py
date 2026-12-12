@@ -400,7 +400,8 @@ def emit_metrics(results: List[TableResult], completed: bool) -> None:
                 "event": "audit_export_head", "table": result.table,
                 "seq": result.head.seq, "sha256": result.head.sha256,
             }))
-    LOGGER.info(canonical({
+    # EMF must be the entire line. A logging formatter can prefix the JSON document.
+    print(canonical({
         "_aws": {
             "Timestamp": int(time.time() * 1000),
             "CloudWatchMetrics": [{
@@ -417,7 +418,7 @@ def emit_metrics(results: List[TableResult], completed: bool) -> None:
         "ObjectsWritten": sum(r.objects for r in results),
         "BacklogAgeSeconds": max((r.backlog_age_seconds for r in results), default=0.0),
         "RunsCompleted": 1 if completed else 0,
-    }))
+    }), flush=True)
 
 
 def _clients():

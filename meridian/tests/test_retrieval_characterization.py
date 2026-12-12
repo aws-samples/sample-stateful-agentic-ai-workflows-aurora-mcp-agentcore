@@ -1,8 +1,8 @@
-"""Retrieval output is pinned while the moved functions are split.
+"""Pin the product, response, SQL and trace contracts for each retrieval path.
 
-Only boundaries are replaced: the Data API client, the embedding service and the
-clock. The golden file is written once from the code as A1 moved it, by running
-this module with MERIDIAN_WRITE_GOLDEN=1, and must not change afterwards.
+The lexical query ranks ids. Only hydration computes live availability.
+Use MERIDIAN_WRITE_GOLDEN=1 only to record an intentional change. Review
+each difference against the contract before accepting the new fixture.
 """
 
 import json

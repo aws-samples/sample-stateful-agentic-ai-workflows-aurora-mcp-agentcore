@@ -16,17 +16,19 @@ export const STREAM_HARD_CAP_MS = 110_000;
 interface Limits {
   /** Ends the wait after this long without `touch()`; unset means no idle timer. */
   idleMs?: number;
-  capMs: number;
+  capMs?: number;
 }
 
 function runWithLimits<T>(
   operation: (signal: AbortSignal, touch: () => void) => Promise<T>,
   signal: AbortSignal | undefined,
   { idleMs, capMs }: Limits,
+  sessionSignal?: AbortSignal,
 ): Promise<T> {
   const controller = new AbortController();
   return new Promise<T>((resolve, reject) => {
     const abort = () => controller.abort(signal?.reason);
+    const end = () => controller.abort(sessionSignal?.reason);
     let idleTimer: ReturnType<typeof setTimeout> | undefined;
     const stop = (message: string) => () => controller.abort(new DOMException(message, 'TimeoutError'));
     const touch = () => {
@@ -38,14 +40,17 @@ function runWithLimits<T>(
       clearTimeout(capTimer);
       clearTimeout(idleTimer);
       signal?.removeEventListener('abort', abort);
+      sessionSignal?.removeEventListener('abort', end);
     };
-    const capTimer = setTimeout(stop('The response took too long.'), capMs);
+    const capTimer = capMs === undefined ? undefined : setTimeout(stop('The response took too long.'), capMs);
     touch();
     controller.signal.addEventListener('abort', () => {
       finish();
       reject(controller.signal.reason ?? new DOMException('Stopped waiting.', 'AbortError'));
     }, { once: true });
     signal?.addEventListener('abort', abort, { once: true });
+    sessionSignal?.addEventListener('abort', end, { once: true });
+    if (sessionSignal?.aborted) { end(); return; }
     if (signal?.aborted) { abort(); return; }
     try {
       operation(controller.signal, touch).then(resolve, reject).finally(finish);
@@ -82,6 +87,8 @@ export function runWithStreamDeadline<T>(
 
 /** What the page does when the API says the access token is no longer good. */
 export interface UnauthorizedHandler {
+  /** Stable for one sign-in, including its token refreshes. */
+  getSessionSignal: () => AbortSignal;
   /** Gets a fresh access token; the session ends itself when the refresh is refused. */
   refresh: () => Promise<void>;
   /** Ends the session for good. */
@@ -168,59 +175,57 @@ export function isServerReply(body: unknown, status: number): boolean {
   return status < 500 || code === GOVERNED_WRITE_CODE;
 }
 
+interface RequestSession {
+  handler: UnauthorizedHandler;
+  signal: AbortSignal;
+  refreshing: Promise<boolean> | null;
+  signedOut: boolean;
+}
+
 let unauthorized: UnauthorizedHandler | null = null;
-let refreshing: Promise<boolean> | null = null;
-let signedOut = false;
-let signedOutToken: string | null = null;
+let active: RequestSession | null = null;
 
 export const STREAM_REFRESHED_MESSAGE = 'Your sign-in was refreshed. Send that again to continue.';
 
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
   unauthorized = handler;
-  refreshing = null;
-  signedOut = false;
-  signedOutToken = null;
+  active = null;
 }
 
-/**
- * Signs out once per session. A later refusal under a different token belongs to a new sign-in
- * and signs out again; one that arrives after the token was cleared belongs to the ended session.
- */
-function endSession(handler: UnauthorizedHandler): void {
-  const token = getAccessToken();
-  if (signedOut && (token === null || token === signedOutToken)) return;
-  signedOut = true;
-  signedOutToken = token;
-  handler.signOut();
-}
-
-/** One refresh serves every request that was refused with the same token. */
-function refreshOnce(handler: UnauthorizedHandler, refusedAuthorization: string): Promise<boolean> {
-  const current = getAccessToken();
-  if (current && `Bearer ${current}` !== refusedAuthorization) return Promise.resolve(true);
-  if (!refreshing) {
-    const running = handler.refresh().then(
-      () => getAccessToken() !== null,
-      () => { endSession(handler); return false; },
-    ).finally(() => { if (refreshing === running) refreshing = null; });
-    refreshing = running;
+/** Only requests carrying the page's own bearer token participate in recovery. */
+function captureSession(headers?: HeadersInit, sent?: HeadersInit): RequestSession | null {
+  if (!unauthorized || new Headers(headers).has('Authorization')
+    || !new Headers(sent).has('Authorization')) return null;
+  const signal = unauthorized.getSessionSignal();
+  if (active?.signal !== signal) {
+    active = { handler: unauthorized, signal, refreshing: null, signedOut: false };
   }
-  return refreshing;
+  return active;
 }
 
-/**
- * Refreshes the session after a stream reported an expired token, sharing any refresh already
- * running. Resolves false when there is no handler or the refresh was refused (which signs out).
- */
-export function refreshAfterStreamExpiry(refusedToken: string | null): Promise<boolean> {
-  const handler = unauthorized;
-  if (!handler || !refusedToken) return Promise.resolve(false);
-  return refreshOnce(handler, `Bearer ${refusedToken}`);
+function isCurrent(session: RequestSession): boolean {
+  return session === active && !session.signal.aborted && !session.signedOut;
 }
 
-/** Ends the session after a refreshed token was refused again. */
-export function endSessionAfterStreamExpiry(): void {
-  if (unauthorized) endSession(unauthorized);
+function endSession(session: RequestSession | null): void {
+  if (!session || !isCurrent(session)) return;
+  session.signedOut = true;
+  session.handler.signOut();
+}
+
+/** Only a token rotated within this sign-in can satisfy a late refusal. */
+function refreshOnce(session: RequestSession | null, sent: string | null): Promise<boolean> {
+  if (!session || !sent || !isCurrent(session)) return Promise.resolve(false);
+  const current = getAccessToken();
+  if (!current) return Promise.resolve(false);
+  if (`Bearer ${current}` !== sent) return Promise.resolve(true);
+  if (!session.refreshing) {
+    session.refreshing = session.handler.refresh().then(
+      () => isCurrent(session) && getAccessToken() !== null,
+      () => { endSession(session); return false; },
+    ).finally(() => { session.refreshing = null; });
+  }
+  return session.refreshing;
 }
 
 /** The backend sends code sign_in_required when no usable token reached it; a refresh cannot fix that. */
@@ -233,37 +238,65 @@ async function saysSignInRequired(response: Response): Promise<boolean> {
   }
 }
 
-/**
- * fetch with the bearer token. A 401 on a request that carried our token refreshes the session
- * once and sends the request once more; a second 401 signs out. A 401 coded sign_in_required
- * gets the one refresh attempt and then signs out without a resend. It never loops.
- */
-export async function authorizedFetch(url: string, init: RequestInit = {}): Promise<Response> {
-  const send = () => {
-    const headers = withBearer(url, init.headers);
-    return { headers, promise: fetch(url, { ...init, headers }) };
-  };
-  const callerSetAuthorization = new Headers(init.headers).has('Authorization');
-  const first = send();
-  const response = await first.promise;
-  const handler = unauthorized;
-  const sent = new Headers(first.headers).get('Authorization');
-  if (response.status !== 401 || !handler || !sent || callerSetAuthorization) return response;
-  const signInRequired = await saysSignInRequired(response);
-  const refreshed = await refreshOnce(handler, sent);
-  if (signInRequired) endSession(handler);
-  if (signInRequired || !refreshed) throw new NotSentError(SESSION_ENDED_MESSAGE);
-  const retry = await send().promise;
-  if (retry.status === 401) {
-    endSession(handler);
-    throw new NotSentError(SESSION_ENDED_MESSAGE);
-  }
-  return retry;
+interface AuthorizedRequest {
+  signal: AbortSignal;
+  send: () => Promise<Response>;
+  refresh: () => Promise<boolean>;
+  signOut: () => void;
+}
+
+/** Keep one sign-in through HTTP retries, body reads and any stream replay. */
+export function withAuthorizedRequest<T>(
+  url: string, init: RequestInit, operation: (request: AuthorizedRequest) => Promise<T>,
+  limits: Limits = {},
+): Promise<T> {
+  const first = withBearer(url, init.headers);
+  const session = captureSession(init.headers, first);
+  return runWithLimits(async signal => {
+    let sent: string | null = null;
+    const check = () => {
+      signal.throwIfAborted();
+      if (session && !isCurrent(session)) throw new NotSentError(SESSION_ENDED_MESSAGE);
+    };
+    const send = async () => {
+      check();
+      const headers = sent ? withBearer(url, init.headers) : first;
+      sent = new Headers(headers).get('Authorization');
+      if (session && !sent) throw new NotSentError(SESSION_ENDED_MESSAGE);
+      const response = await fetch(url, { ...init, signal, headers });
+      check();
+      return response;
+    };
+    const refresh = () => {
+      check();
+      return refreshOnce(session, sent);
+    };
+    const signOut = () => { if (!signal.aborted) endSession(session); };
+    const sendWithRetry = async () => {
+      const response = await send();
+      if (response.status !== 401 || !session) return response;
+      const signInRequired = await saysSignInRequired(response);
+      const refreshed = await refresh();
+      if (signInRequired) signOut();
+      if (signInRequired || !refreshed) throw new NotSentError(SESSION_ENDED_MESSAGE);
+      const retry = await send();
+      if (retry.status === 401) {
+        signOut();
+        throw new NotSentError(SESSION_ENDED_MESSAGE);
+      }
+      return retry;
+    };
+    return operation({ signal, send: sendWithRetry, refresh, signOut });
+  }, init.signal ?? undefined, limits, session?.signal);
+}
+
+export function authorizedFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  return withAuthorizedRequest(url, init, request => request.send());
 }
 
 export async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
-  return runWithDeadline(async signal => {
-    const response = await authorizedFetch(url, { cache: 'no-store', ...init, signal });
+  return withAuthorizedRequest(url, { cache: 'no-store', ...init }, async request => {
+    const response = await request.send();
     if (!response.ok) {
       let detail = `Request failed (${response.status}).`;
       let worded = false;
@@ -280,5 +313,5 @@ export async function requestJson<T>(url: string, init: RequestInit = {}): Promi
     // DELETE endpoints legitimately return no JSON body.
     if (response.status === 204) return undefined as T;
     return response.json() as Promise<T>;
-  }, init.signal ?? undefined);
+  }, { capMs: REQUEST_TIMEOUT_MS });
 }

@@ -17,7 +17,7 @@ import re
 
 import pytest
 
-from backend.retrieval.hybrid import LEXICAL_SQL
+from backend.retrieval.hybrid import HYDRATE_SQL, LEXICAL_SQL
 
 
 @pytest.fixture(scope="module")
@@ -54,8 +54,10 @@ def test_lexical_arm_still_ranks_by_ts_rank(lexical_sql: str) -> None:
     assert "ORDER BY lexical_score DESC" in normalized
 
 
-def test_lexical_arm_reads_places_left_not_the_raw_capacity(lexical_sql: str) -> None:
-    assert "package_places_left(package_id) AS availability" in lexical_sql
+def test_only_the_fused_candidates_read_the_live_places_left(lexical_sql: str) -> None:
+    assert "package_places_left" not in lexical_sql
+    assert "availability" not in lexical_sql and "description" not in lexical_sql
+    assert HYDRATE_SQL.count("package_places_left(package_id) AS availability") == 1
 
 
 def test_lexical_arm_is_parameterized(lexical_sql: str) -> None:

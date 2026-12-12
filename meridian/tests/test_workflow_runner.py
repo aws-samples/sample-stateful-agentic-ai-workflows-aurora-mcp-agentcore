@@ -177,6 +177,34 @@ async def test_another_traveler_cannot_resume_or_restart_the_thread():
         await world.runner().run(command(traveler="trv_other"))
 
 
+async def test_a_restart_telemetry_timeout_cannot_fail_a_completed_recovery():
+    world = World()
+    await world.runner().run(command(RECOVERY))
+    world.lease.previous_worker = AsyncMock(side_effect=TimeoutError("telemetry"))
+    result = await world.runner("worker-b").run(command(RECOVERY, resume=True))
+    assert result["workflow_status"] == "resumed"
+    assert not result["resumed_after_restart"]
+    assert world.released_statuses("t1") == ["paused", "succeeded"]
+    assert len(world.gateway.receipts) == 1
+    assert not world.gateway.releases
+
+
+async def test_an_unresponsive_restart_lookup_has_a_separate_deadline(monkeypatch):
+    world = World()
+    await world.runner().run(command(RECOVERY))
+    monkeypatch.setattr(runner_module, "PREVIOUS_WORKER_SECONDS", 0.05)
+
+    async def stalled(*args):
+        await asyncio.sleep(30)
+
+    world.lease.previous_worker = stalled
+    result = await asyncio.wait_for(
+        world.runner().run(command(RECOVERY, resume=True)), timeout=3,
+    )
+    assert not result["resumed_after_restart"]
+    assert world.released_statuses("t1") == ["paused", "succeeded"]
+
+
 async def test_saved_progress_cannot_be_overwritten_by_a_fresh_start():
     world = World()
     await world.runner().run(command())
@@ -236,6 +264,41 @@ async def test_a_lost_hold_reply_resumes_the_same_request_on_a_new_worker():
     assert len({call["holdRequestId"] for call in world.gateway.calls}) == 1
     assert result["hold_id"] == world.gateway.calls[0]["bookingId"]
     assert [e["status"] for e in world.lease.executions] == ["paused", "failed", "succeeded"]
+
+
+@pytest.mark.parametrize("damage", [
+    None, {"bookingId": "unrelated"}, {"journeyId": "wrong"}, {"holdRequestId": "wrong"},
+    {"packageId": "wrong"}, {"duration": "other"}, {"travelers": 1}, {"totalAmount": "0.01"},
+    {"createdAt": None}, {"observedAt": "2026-10-06T19:59:59Z"}, {"expiresAt": "not a time"},
+    {"observedAt": "2026-10-06T20:00:01"}, {"observedAt": "2026-10-06T20:15:00Z"},
+    {"status": None}, {"status": "confirmed"}, {"status": "invented"}, {"replayed": "false"},
+    {"error": "hold_failed"}, {"governance": {"allowed": False}},
+])
+async def test_an_inconsistent_reply_resumes_from_the_saved_request(damage):
+    world = World()
+    await world.runner().run(command(RECOVERY))
+
+    def corrupt(name, arguments):
+        response = world.gateway(name, arguments)
+        block = response["result"]["content"][0]
+        body = json.loads(block["text"])
+        if damage is None:
+            body["hold"] = {}
+        elif "error" in damage or "governance" in damage:
+            body.update(damage)
+        else:
+            body["hold"].update(damage)
+        block["text"] = json.dumps(body)
+        return response
+
+    with pytest.raises(HoldOutcomeUnknown):
+        await world.runner(gateway=corrupt).run(command(RECOVERY, resume=True))
+    [committed] = world.gateway.receipts.values()
+    assert not world.gateway.releases
+    result = await world.runner("replacement").run(command(RECOVERY, resume=True))
+    assert result["hold_id"] == committed["bookingId"]
+    assert result["hold_expires_at"] == committed["expiresAt"]
+    assert len(world.gateway.calls) == 1
 
 
 @pytest.mark.parametrize("code", ["hold_outcome_unknown"])

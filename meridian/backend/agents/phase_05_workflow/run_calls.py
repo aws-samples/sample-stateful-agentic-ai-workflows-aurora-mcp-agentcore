@@ -69,7 +69,9 @@ def _envelope_call(bare: str, message: str, layer: Optional[str]) -> ToolCall:
 def _payload_call(bare: str, payload: Dict[str, Any]) -> ToolCall:
     code = payload.get("error")
     if code is None:
-        governance = payload.get("governance") or {}
+        governance = payload.get("governance", {})
+        if not isinstance(governance, dict):
+            return ToolCall(bare, ERROR)
         references = {key: governance[key] for key in ("action_audit_id", "gateway_request_id")
                       if isinstance(governance.get(key), str) and governance[key]}
         return ToolCall(bare, ALLOWED, **references)

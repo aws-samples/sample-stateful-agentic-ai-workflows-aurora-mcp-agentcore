@@ -94,16 +94,12 @@ async def test_the_workflow_memory_branch_is_labelled_as_code(monkeypatch):
         ):
             return []
 
-    async def search(query, limit=5):
-        return [], []
-
     monkeypatch.setattr("backend.memory.store.get_memory_store", lambda: Store())
     monkeypatch.setattr(memory_recall, "get_agentcore_identity",
                         lambda: SimpleNamespace(authorization_context=lambda: {}))
-    monkeypatch.setattr(memory_recall, "retrieval_search", search)
-    _products, activities = await memory_recall.workflow_memory_recall(
+    recall = await memory_recall.workflow_memory_recall(
         "Recall my plan", traveler_id="trv_x", conversation_id="t1")
-    assert agent_names(activities) == {MEMORY_CODE}
+    assert agent_names(recall.activities) == {MEMORY_CODE}
 
 
 def test_the_phase_4_orchestrator_is_labelled_as_code(monkeypatch):
@@ -171,6 +167,11 @@ FORBIDDEN = {
         "SQLAgent", "MCPAgent", "PackageAgent", "OrchestrationAgent", "ProductionAgent",
         "Concierge",
     ),
+    "backend/routers/chat_phases.py": (
+        "SQLAgent", "MCPAgent", "PackageAgent", "OrchestrationAgent", "ProductionAgent",
+        "Concierge",
+    ),
+    "backend/routers/chat_workflow.py": ("OrchestrationAgent", "SearchAgent"),
     "backend/retrieval/availability.py": ("PackageAgent",),
     "backend/agents/phase_05_workflow/nodes.py": ("PackageAgent", "SearchAgent"),
     "backend/agents/phase_05_workflow/governed_tools.py": ("SearchAgent", "PackageAgent"),

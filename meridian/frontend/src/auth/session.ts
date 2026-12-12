@@ -63,8 +63,8 @@ export class AuthSession {
   private inflightRefresh: Promise<void> | null = null;
   /** An inline password request is awaiting its answer, so there are no tokens to tell. */
   private inlinePending = false;
-  /** Bumped whenever the session ends or a new sign-in starts, so late answers can be ignored. */
-  private generation = 0;
+  /** A refresh keeps this generation. Sign-out or another sign-in cancels its requests. */
+  private generation = new AbortController();
   private readonly listeners = new Set<() => void>();
   private readonly callbacks = new Map<string, Promise<boolean>>();
 
@@ -78,6 +78,7 @@ export class AuthSession {
   };
 
   getAccessToken = (): string | null => this.tokens?.accessToken ?? null;
+  getSessionSignal = (): AbortSignal => this.generation.signal;
 
   /** Authenticate in place. A challenge never grants a session or bypasses verification. */
   async passwordSignIn(username: string, password: string): Promise<void> {
@@ -259,6 +260,10 @@ export class AuthSession {
       this.signedOut(MESSAGES.unlinked);
       return;
     }
+    if (this.tokens && this.state.traveler?.travelerId !== traveler.travelerId) {
+      this.signedOut(MESSAGES.ended);
+      return;
+    }
     this.tokens = tokens;
     this.inlinePending = false;
     this.setState({ status: 'signed-in', traveler, message: null, hostedSignInRequired: false });
@@ -278,11 +283,13 @@ export class AuthSession {
   }
 
   private invalidate(): void {
-    this.generation += 1;
+    const previous = this.generation;
+    this.generation = new AbortController();
     this.inlinePending = false;
     this.tokens = null;
     this.inflightRefresh = null;
     this.cancelTimer();
+    previous.abort();
   }
 
   private signedOut(message: string | null, hostedSignInRequired = false): void {

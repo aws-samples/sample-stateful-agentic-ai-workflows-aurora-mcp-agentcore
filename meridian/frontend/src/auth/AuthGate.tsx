@@ -60,6 +60,7 @@ function CognitoGate({ config, children }: { config: AuthConfig; children: React
   // An expired token is refreshed once; a refusal after that signs the person out.
   useEffect(() => {
     setUnauthorizedHandler({
+      getSessionSignal: session.getSessionSignal,
       refresh: () => session.refreshNow(),
       signOut: () => session.signOut(),
     });
@@ -89,11 +90,12 @@ function CognitoGate({ config, children }: { config: AuthConfig; children: React
   }, [session]);
 
   if (state.status === 'signed-in') {
+    const signal = session.getSessionSignal();
     return (
       <SessionContext.Provider
         value={{
           traveler: state.traveler, verifiedTravelerId,
-          source: 'cognito', signOut: () => session.signOut(),
+          source: 'cognito', signOut: () => { if (!signal.aborted) session.signOut(); },
         }}
       >
         {children}

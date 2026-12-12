@@ -10,12 +10,13 @@ import os
 import socket
 import ssl
 import threading
+import time
 from contextlib import contextmanager
 
 import boto3
 import pytest
 from botocore.config import Config
-from botocore.exceptions import ConnectionClosedError, SSLError
+from botocore.exceptions import ConnectionClosedError, ReadTimeoutError, SSLError
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -84,7 +85,10 @@ def _serve_one(listener, context, mode, arrived):
         return
     tls = context.wrap_socket(conn, server_side=True)
     arrived.append(_read_request(tls))
-    if mode == "drop_after_request":
+    if mode == "stall":
+        tls.settimeout(3)
+        tls.recv(1)  # Wait for the SDK to close its socket after its own read timeout.
+    elif mode == "drop_after_request":
         tls.shutdown(socket.SHUT_RDWR)  # no TLS close_notify: the connection just ends
     elif mode == "broken_record_after_request":
         os.write(tls.fileno(), b"\x17\x03\x03\x00\x20" + os.urandom(32))
@@ -133,6 +137,29 @@ def execute(client):
         secretArn="arn:aws:secretsmanager:us-east-1:000000000000:secret:test",
         sql="SELECT 1", transactionId="tx-1",
     )
+
+
+async def test_a_budgeted_transaction_uses_the_sdk_read_timeout_without_replay(
+    certificate, monkeypatch,
+):
+    make_client = boto3.client
+    with tls_server(certificate, "stall") as (endpoint, arrived):
+        def loopback(*args, **kwargs):
+            return make_client(*args, **kwargs, endpoint_url=endpoint, verify=certificate[0])
+
+        monkeypatch.setattr(boto3, "client", loopback)
+        monkeypatch.setattr(rds_data_client, "SHORT_READ_SECONDS", 0.15)
+        db = RDSDataClient(
+            cluster_arn="arn:aws:rds:us-east-1:123456789012:cluster:test",
+            secret_arn="arn:aws:secretsmanager:us-east-1:123456789012:secret:test",
+        )
+        started = time.monotonic()
+        async with rds_data_client.data_api_timeout(6):
+            with pytest.raises(ReadTimeoutError):
+                await db.execute("SELECT 1", transaction_id="tx-1")
+        assert time.monotonic() - started < 2
+    assert len(arrived) == 1
+    assert db.client.meta.config.read_timeout == 60
 
 
 def test_a_tls_session_dropped_before_the_handshake_was_never_sent(certificate):

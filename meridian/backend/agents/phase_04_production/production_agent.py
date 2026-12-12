@@ -247,27 +247,13 @@ class HoldOutcome:
 def _with_budget_fact(
     facts: List[Dict[str, Any]], budget_facts: List[Dict[str, Any]]
 ) -> List[Dict[str, Any]]:
-    """Keep the fact the ceiling comes from in the context the reply is built on.
-
-    The specialist ranks preferences by confidence and truncates, which drops
-    Jordan's saved budget. The gateway still enforces a ceiling derived from it, so
-    a reply written without it tells the traveler that no budget is on file while
-    the policy is holding them to one.
-
-    Args:
-        facts: The ranked facts the specialist returned for this turn.
-        budget_facts: The full preference set the ceiling is derived from.
-
-    Returns:
-        ``facts`` unchanged when it already carries a budget fact, otherwise with
-        the first budget fact from the full set appended.
-    """
-    if {str(fact.get("key", "")).lower() for fact in facts} & set(BUDGET_KEYS):
+    """Show the same effective budget the policy uses, even if a lesser key ranked first."""
+    by_key = {str(fact["key"]).strip().lower(): fact for fact in budget_facts}
+    governing = next((by_key[key] for key in BUDGET_KEYS if key in by_key), None)
+    if not governing:
         return facts
-    for fact in budget_facts:
-        if str(fact.get("key", "")).lower() in BUDGET_KEYS:
-            return [*facts, fact]
-    return facts
+    other = [f for f in facts if str(f["key"]).strip().lower() not in BUDGET_KEYS]
+    return [*other, governing]
 
 
 @dataclass
@@ -635,10 +621,8 @@ class ProductionAgent:
                 similar = await self.traveler_memory.recall_similar_interactions(
                     traveler_id, message
                 )
-                # The specialist recalls the top facts by confidence for the reply; the
-                # budget ceiling the policy compares against needs every fact.
-                budget_facts = await self.store.recall_preferences(
-                    traveler_id, limit=50, transaction_id=read_tx
+                budget_facts = await self.store.recall_budget(
+                    traveler_id, transaction_id=read_tx
                 )
         finally:
             self.traveler_memory._transaction_id = None
@@ -996,22 +980,11 @@ class ProductionAgent:
             The memory specialist's trace entries, held back until the transaction committed.
         """
         interaction_text = f"User: {message}\nAssistant: {reply}"
-        user_vector, assistant_vector, interaction_vector = await asyncio.gather(
-            asyncio.to_thread(
-                self.store.prepare_embedding_vector, message, input_type="search_document"
-            ),
-            asyncio.to_thread(
-                self.store.prepare_embedding_vector, reply, input_type="search_document"
-            ),
-            asyncio.to_thread(
-                self.store.prepare_embedding_vector, interaction_text, input_type="search_document"
-            ),
+        # Semantic recall searches trip_interactions. Individual messages are read by time.
+        vector = await asyncio.to_thread(
+            self.store.prepare_embedding_vector, interaction_text, input_type="search_document"
         )
-        self.traveler_memory._prepared_turn_vectors = {
-            "user": user_vector,
-            "assistant": assistant_vector,
-            "interaction": interaction_vector,
-        }
+        self.traveler_memory._prepared_turn_vectors = {"interaction": vector}
         memory_callback = self.traveler_memory.activity_callback
         held: List[MemoryActivity] = []
         self.traveler_memory.activity_callback = held.append

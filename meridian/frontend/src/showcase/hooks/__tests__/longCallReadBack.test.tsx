@@ -248,6 +248,9 @@ describe('a recovery the page stopped waiting for', () => {
       await act(async () => { await result.current.submitPrompt('Plan a recovery', 5); });
       expect(result.current.error).toBe(refusal.message);
       expect(result.current.awaitingWorkflow).toBe(!settled);
+      await act(async () => { await result.current.submitPrompt('Try another trip', 5); });
+      expect(sendChatMessage).toHaveBeenCalledTimes(2);
+      expect(result.current.error).toBeNull();
     });
   });
 

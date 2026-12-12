@@ -79,12 +79,10 @@ async def test_a_refusal_after_the_admission_is_not_shown_as_the_runs_evidence(m
             "'allow', 'active identity binding', CURRENT_TIMESTAMP - INTERVAL '1 minute')",
             (admitted, traveler), transaction_id=tx)
         await refuse(monkeypatch, client, tx, traveler)
-        (bound,) = await client.execute(
-            "SELECT (CURRENT_TIMESTAMP + INTERVAL '1 second')::TEXT AS at", transaction_id=tx)
 
         async def q(sql, params):
             return await client.execute(sql, params, transaction_id=tx)
 
-        evidence = await _authorization(q, traveler, bound["at"])
+        evidence = await _authorization(q, traveler, {"items": [{"access_audit_id": admitted}]})
 
     assert evidence["audit_id"] == admitted and evidence["decision"] == "allow"

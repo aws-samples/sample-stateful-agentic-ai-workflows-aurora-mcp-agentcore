@@ -46,6 +46,17 @@ def test_a_paused_snapshot_reads_as_paused_with_its_next_step():
     assert doc["source"] == "snapshot:t1/7#channel:workflow"
 
 
+@pytest.mark.parametrize("recovery", [True, False])
+def test_the_saved_workflow_keeps_typed_recovery_intent_independent_of_the_words(recovery):
+    snapshot = json.loads(json.dumps(PAUSED))
+    task = {"query": "I need another option", "conversation_id": "t1", "recovery": recovery}
+    snapshot["data"]["state"]["current_task"] = json.dumps(task)
+    doc = _workflow_document(
+        snapshot, SAVED_SNAPSHOT, EXECUTIONS, latest_execution="exe_1", resumed_from=None,
+    )
+    assert doc["recovery"] is recovery
+
+
 def test_a_completed_run_after_a_restart_reads_as_resumed():
     done = json.loads(json.dumps(PAUSED))
     done["data"]["state"].update(status="completed", next_nodes_to_execute=[])

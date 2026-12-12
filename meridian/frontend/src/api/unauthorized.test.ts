@@ -4,6 +4,8 @@ import { authorizedFetch, requestJson, setUnauthorizedHandler } from './request'
 
 const API = 'https://api.example.test';
 let token: string | null;
+let session: AbortController;
+const getSessionSignal = () => session.signal;
 
 const reply = (status: number, body: unknown = {}) =>
   new Response(JSON.stringify(body), { status });
@@ -19,12 +21,13 @@ function serverThatWantsToken(wanted: string) {
 }
 
 function handler(onRefresh: () => Promise<void> | void) {
-  const hooks = { refresh: vi.fn(async () => { await onRefresh(); }), signOut: vi.fn() };
+  const hooks = { getSessionSignal, refresh: vi.fn(async () => { await onRefresh(); }), signOut: vi.fn() };
   setUnauthorizedHandler(hooks);
   return hooks;
 }
 
 beforeEach(() => {
+  session = new AbortController();
   token = 'old.jwt';
   setAccessTokenProvider(() => token);
   setBearerOrigin(API);
@@ -89,6 +92,8 @@ describe('a 401 from the API', () => {
     const hooks = handler(() => { throw new Error('refused'); });
     await requestJson(`${API}/api/a`).catch(() => undefined);
     expect(hooks.signOut).toHaveBeenCalledTimes(1);
+    session.abort();
+    session = new AbortController();
     token = 'second.jwt';
     await requestJson(`${API}/api/b`).catch(() => undefined);
     expect(hooks.signOut).toHaveBeenCalledTimes(2);
@@ -96,7 +101,7 @@ describe('a 401 from the API', () => {
 
   it('does not sign out twice for a refusal that lands after the token was cleared', async () => {
     serverThatWantsToken('never.jwt');
-    const hooks = { refresh: vi.fn(async () => { throw new Error('refused'); }),
+    const hooks = { getSessionSignal, refresh: vi.fn(async () => { throw new Error('refused'); }),
       signOut: vi.fn(() => { token = null; }) };
     setUnauthorizedHandler(hooks);
     await requestJson(`${API}/api/a`).catch(() => undefined);
@@ -130,6 +135,42 @@ describe('a 401 from the API', () => {
     const hooks = handler(() => undefined);
     await expect(requestJson(`${API}/api/me`)).resolves.toEqual({ ok: true });
     expect(hooks.refresh).not.toHaveBeenCalled();
+  });
+
+  it.each(['resolve', 'reject'])('isolates a pending refresh from the next sign-in (%s)', async result => {
+    const send = serverThatWantsToken('renewed.jwt');
+    let finish!: () => void;
+    const hooks = handler(() => new Promise<void>((resolve, reject) => {
+      finish = result === 'resolve' ? resolve : () => reject(new Error('refused'));
+    }));
+    const stale = requestJson(`${API}/old`, { method: 'DELETE' }).catch(error => error);
+    await vi.waitFor(() => expect(hooks.refresh).toHaveBeenCalledOnce());
+    session.abort();
+    session = new AbortController();
+    token = 'second.jwt';
+    hooks.refresh.mockImplementationOnce(async () => { token = 'renewed.jwt'; });
+    const next = requestJson(`${API}/new`).catch(error => error);
+    await vi.waitFor(() => expect(hooks.refresh).toHaveBeenCalledTimes(2));
+    finish();
+    await expect(next).resolves.toEqual({ ok: true });
+    expect(await stale).toMatchObject({ name: 'AbortError' });
+    expect(send.mock.calls.filter(([url]) => url.endsWith('/old'))).toHaveLength(1);
+    expect(hooks.signOut).not.toHaveBeenCalled();
+  });
+
+  it('ignores a retry refusal after signing in again with even the same token', async () => {
+    let answer!: (response: Response) => void;
+    const send = vi.fn().mockResolvedValueOnce(reply(401))
+      .mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    vi.stubGlobal('fetch', send);
+    const hooks = handler(() => { token = 'new.jwt'; });
+    const edit = authorizedFetch(`${API}/edit`, { method: 'PATCH' }).catch(error => error);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    session.abort();
+    session = new AbortController();
+    answer(reply(401));
+    expect(await edit).toMatchObject({ name: 'AbortError' });
+    expect(hooks.signOut).not.toHaveBeenCalled();
   });
 
   it('never puts a token in the error text', async () => {
