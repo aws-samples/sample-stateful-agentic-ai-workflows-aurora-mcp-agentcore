@@ -705,103 +705,123 @@ async def mcp_search(
     return products, activities, domain_text
 
 
+def _reply_compare_packages(result: Any) -> str:
+    if not isinstance(result, list):
+        return ""
+    if not result:
+        return "No packages to compare."
+    lines = [f"Compared {len(result)} packages via meridian-concierge MCP:", ""]
+    for p in result:
+        price = p.get("price_per_person")
+        price_s = f"${price:,.0f}" if isinstance(price, (int, float)) else "-"
+        lines.append(
+            f"- {p.get('name')} - {p.get('destination') or p.get('region') or ''} "
+            f"- {p.get('trip_type', '')} - {price_s}"
+        )
+    return "\n".join(lines)
+
+
+def _reply_currency_convert(result: Any) -> str:
+    if not isinstance(result, dict):
+        return ""
+    conversions = result.get("conversions")
+    if not isinstance(conversions, list):
+        return (
+            f"FX via meridian-concierge MCP: "
+            f"{result.get('amount')} {result.get('from')} ≈ {result.get('converted')} "
+            f"{result.get('to')} (rate {result.get('rate')})."
+        )
+    if not conversions:
+        return "No package prices were available to convert."
+    lines = [f"Package prices converted to {result.get('to')} via meridian-concierge MCP:", ""]
+    for item in conversions:
+        amount = item.get("amount")
+        converted = item.get("converted")
+        amount_s = f"{amount:,.0f}" if isinstance(amount, (int, float)) else "-"
+        converted_s = f"{converted:,.2f}" if isinstance(converted, (int, float)) else "-"
+        lines.append(
+            f"- {item.get('name')} - {amount_s} {item.get('from')} "
+            f"≈ {converted_s} {item.get('to')}"
+        )
+    lines.extend(["", "Indicative rates; not for settlement."])
+    return "\n".join(lines)
+
+
+def _reply_loyalty_balance(result: Any) -> str:
+    if not isinstance(result, dict):
+        return ""
+    if result.get("error") == "loyalty_balance_unavailable":
+        return (
+            "Loyalty balance unavailable: no recorded balance for this "
+            "program in the traveler's profile. No points total was inferred."
+        )
+    if result.get("error"):
+        return (
+            "Loyalty lookup refused by meridian-concierge MCP: the workload "
+            f"holds no grant for traveler {result.get('traveler_id')}. "
+            "No balance was read."
+        )
+    pts = result.get("points_balance", 0)
+    tier = result.get("tier", "—")
+    program = result.get("program", "")
+    to_next = result.get("points_to_next_tier", 0) or 0
+    tail = f", {to_next:,} pts to next tier" if to_next else ""
+    return f"Loyalty (via meridian-concierge MCP): {pts:,} pts on {program}, tier {tier}{tail}."
+
+
+def _reply_price_range(result: Any) -> str:
+    if not isinstance(result, dict):
+        return ""
+    dest = result.get("destination", "—")
+    n = result.get("sample_size", 0)
+    if not n:
+        return f"No pricing data for {dest}."
+    low, avg, high = result.get("low"), result.get("average"), result.get("high")
+    return (
+        f"Price range for {dest} (via meridian-concierge MCP, sample={n}): "
+        f"low ${low:,.0f}, average ${avg:,.0f}, high ${high:,.0f}. {result.get('note', '')}"
+    ).rstrip()
+
+
+def _reply_region_inventory(result: Any) -> str:
+    if not isinstance(result, dict):
+        return ""
+    by_type = result.get("package_count_by_trip_type") or {}
+    by_type_s = ", ".join(f"{k}: {v}" for k, v in by_type.items()) if by_type else "—"
+    return (
+        f"Inventory in {result.get('region', '—')} (via meridian-concierge MCP): "
+        f"{result.get('package_count', 0)} packages, "
+        f"{result.get('total_departure_slots', 0)} departure slots, by trip type — {by_type_s}."
+    )
+
+
+_DOMAIN_REPLIES: Dict[str, Callable[[Any], str]] = {
+    "compare_packages": _reply_compare_packages,
+    "currency_convert": _reply_currency_convert,
+    "loyalty_balance": _reply_loyalty_balance,
+    "price_range": _reply_price_range,
+    "region_inventory": _reply_region_inventory,
+}
+
+
 def _format_domain_reply(tool: str, result: Any) -> str:
-    """Format a custom-MCP tool result as a human-readable bot reply."""
-    if not isinstance(result, (list, dict)):
+    """Format a custom-MCP tool result as a human-readable bot reply.
+
+    A tool or result shape with no reply adds nothing. A result that cannot be formatted is
+    logged and adds nothing, so one malformed tool result never fails the turn.
+    """
+    formatter = _DOMAIN_REPLIES.get(tool)
+    if formatter is None or not isinstance(result, (list, dict)):
         return ""
     try:
-        if tool == "compare_packages" and isinstance(result, list):
-            if not result:
-                return "No packages to compare."
-            lines = [f"Compared {len(result)} packages via meridian-concierge MCP:", ""]
-            for p in result:
-                price = p.get("price_per_person")
-                price_s = f"${price:,.0f}" if isinstance(price, (int, float)) else "-"
-                lines.append(
-                    f"- {p.get('name')} - {p.get('destination') or p.get('region') or ''} "
-                    f"- {p.get('trip_type', '')} - {price_s}"
-                )
-            return "\n".join(lines)
-        if tool == "currency_convert" and isinstance(result, dict):
-            conversions = result.get("conversions")
-            if isinstance(conversions, list):
-                if not conversions:
-                    return "No package prices were available to convert."
-                lines = [
-                    f"Package prices converted to {result.get('to')} via "
-                    "meridian-concierge MCP:",
-                    "",
-                ]
-                for item in conversions:
-                    amount = item.get("amount")
-                    converted = item.get("converted")
-                    amount_s = f"{amount:,.0f}" if isinstance(amount, (int, float)) else "-"
-                    converted_s = (
-                        f"{converted:,.2f}"
-                        if isinstance(converted, (int, float))
-                        else "-"
-                    )
-                    lines.append(
-                        f"- {item.get('name')} - {amount_s} {item.get('from')} "
-                        f"≈ {converted_s} {item.get('to')}"
-                    )
-                lines.extend(["", "Indicative rates; not for settlement."])
-                return "\n".join(lines)
-            amt = result.get("amount")
-            converted = result.get("converted")
-            rate = result.get("rate")
-            return (
-                f"FX via meridian-concierge MCP: "
-                f"{amt} {result.get('from')} ≈ {converted} {result.get('to')} "
-                f"(rate {rate})."
-            )
-        if tool == "loyalty_balance" and isinstance(result, dict):
-            if result.get("error") == "loyalty_balance_unavailable":
-                return (
-                    "Loyalty balance unavailable: no recorded balance for this "
-                    "program in the traveler's profile. No points total was inferred."
-                )
-            if result.get("error"):
-                return (
-                    "Loyalty lookup refused by meridian-concierge MCP: the workload "
-                    f"holds no grant for traveler {result.get('traveler_id')}. "
-                    "No balance was read."
-                )
-            pts = result.get("points_balance", 0)
-            tier = result.get("tier", "—")
-            program = result.get("program", "")
-            to_next = result.get("points_to_next_tier", 0) or 0
-            tail = f", {to_next:,} pts to next tier" if to_next else ""
-            return (
-                f"Loyalty (via meridian-concierge MCP): "
-                f"{pts:,} pts on {program}, tier {tier}{tail}."
-            )
-        if tool == "price_range" and isinstance(result, dict):
-            dest = result.get("destination", "—")
-            low = result.get("low")
-            avg = result.get("average")
-            high = result.get("high")
-            n = result.get("sample_size", 0)
-            if not n:
-                return f"No pricing data for {dest}."
-            note = result.get("note", "")
-            return (
-                f"Price range for {dest} (via meridian-concierge MCP, sample={n}): "
-                f"low ${low:,.0f}, average ${avg:,.0f}, high ${high:,.0f}. {note}"
-            ).rstrip()
-        if tool == "region_inventory" and isinstance(result, dict):
-            region = result.get("region", "—")
-            count = result.get("package_count", 0)
-            slots = result.get("total_departure_slots", 0)
-            by_type = result.get("package_count_by_trip_type") or {}
-            by_type_s = ", ".join(f"{k}: {v}" for k, v in by_type.items()) if by_type else "—"
-            return (
-                f"Inventory in {region} (via meridian-concierge MCP): "
-                f"{count} packages, {slots} departure slots, by trip type — {by_type_s}."
-            )
-    except Exception:
-        pass
-    return ""
+        return formatter(result)
+    # Broad on purpose: tool JSON can fail formatting many ways (a huge integer overflows
+    # float formatting), and the reply is optional text, so no shape may fail the turn.
+    except Exception as exc:
+        logger.warning(
+            "tool=<%s>, error=<%s> | domain reply not formatted", tool, type(exc).__name__
+        )
+        return ""
 
 
 def _summarize_search_trips(result: Any) -> Optional[str]:

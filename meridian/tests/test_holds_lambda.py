@@ -527,6 +527,24 @@ def test_confirm_booking_sets_scope_steps_down_and_returns_the_confirmed_row(con
     assert params == {"booking_id": "HLD-1", "traveler": "trv_meridian_demo", "total": "5000.00"}
 
 
+def test_a_confirmation_receipt_is_observed_no_earlier_than_the_confirmation(
+    config, monkeypatch
+):
+    """confirm_booking stamps confirmed_at with clock_timestamp(), after the transaction began."""
+    api = FakeDataApi({
+        "FROM traveler_identity_bindings": [{"binding_id": "bind_1"}],
+        **BOOKED_PARTY,
+        **SAVED_BUDGET,
+        "FROM confirm_booking": [{"booking_id": "HLD-1", "status": "confirmed", "replayed": False}],
+        "FROM bookings b": BOOKING_RECEIPT,
+    })
+    monkeypatch.setattr(holds, "RDS", api)
+    holds.lambda_handler(_booking_args(), _context("MeridianHolds___confirm_booking"))
+    [(receipt, _)] = _executed(api, "FROM bookings b LEFT JOIN booking_lines")
+    assert "statement_timestamp()::TEXT AS observed_at" in receipt
+    assert "CURRENT_TIMESTAMP" not in receipt
+
+
 def test_confirm_booking_replays_an_already_confirmed_booking(config, monkeypatch):
     api = FakeDataApi({
         "FROM traveler_identity_bindings": [{"binding_id": "bind_1"}],
@@ -736,6 +754,21 @@ def test_the_request_lookup_runs_under_the_journey_lock_and_the_traveler_scope(
     assert joined.index("pg_advisory_xact_lock") < joined.index("FROM hold_requests")
     assert joined.index("SET LOCAL ROLE") < joined.index("FROM hold_requests")
     assert joined.index("FROM hold_requests") < joined.index("FROM create_courtesy_hold")
+
+
+def test_the_request_lookup_judges_expiry_after_waiting_for_the_journey_lock(
+    config, monkeypatch
+):
+    """CURRENT_TIMESTAMP is the transaction's start, before the lock wait.
+
+    A hold that lapsed during the wait would replay, and its receipt (read on the statement
+    clock) would report it expired instead of taking a new request.
+    """
+    api = _ledger_api({})
+    _hold(api, monkeypatch)
+    [(lookup, _)] = _executed(api, "FROM hold_requests hr JOIN bookings")
+    assert "(b.hold_expires_at <= statement_timestamp()) AS lapsed" in lookup
+    assert "CURRENT_TIMESTAMP" not in lookup
 
 
 def test_a_replayed_hold_past_its_expiry_reports_expired(config, monkeypatch):

@@ -71,8 +71,11 @@ PRICE_SQL = (
     "SELECT ROUND(price_per_person * 100)::BIGINT AS unit_price_cents "
     "FROM trip_packages WHERE package_id = :package_id"
 )
+# Expiry and observation times are read when the statement runs: _receipt uses
+# statement_timestamp(), and create_courtesy_hold and confirm_booking use clock_timestamp().
+# CURRENT_TIMESTAMP is the transaction's start, before any lock wait.
 HOLD_REQUEST_SQL = (
-    "SELECT hr.booking_id, b.status, (b.hold_expires_at <= CURRENT_TIMESTAMP) AS lapsed "
+    "SELECT hr.booking_id, b.status, (b.hold_expires_at <= statement_timestamp()) AS lapsed "
     "FROM hold_requests hr JOIN bookings b ON b.booking_id = hr.booking_id "
     "WHERE hr.journey_id = :journey AND hr.hold_request_id = :request_id"
 )
@@ -175,7 +178,7 @@ BOOKING_RECEIPT_SQL = (
     "SELECT b.status, b.created_at::TIMESTAMPTZ::TEXT AS created_at, "
     "b.confirmed_at::TIMESTAMPTZ::TEXT AS confirmed_at, "
     "b.hold_expires_at::TEXT AS hold_expires_at, b.total_amount::TEXT AS total_amount, "
-    "bl.package_id, bl.duration, bl.travelers_count, CURRENT_TIMESTAMP::TEXT AS observed_at "
+    "bl.package_id, bl.duration, bl.travelers_count, statement_timestamp()::TEXT AS observed_at "
     "FROM bookings b LEFT JOIN booking_lines bl ON bl.booking_id = b.booking_id "
     "WHERE b.booking_id = :b AND b.traveler_id = :t"
 )
