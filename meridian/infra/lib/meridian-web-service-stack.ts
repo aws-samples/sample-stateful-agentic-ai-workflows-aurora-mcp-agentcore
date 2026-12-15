@@ -4,19 +4,6 @@ import { Construct } from 'constructs';
 /** The established service's name; changing it replaces the service. */
 export const SERVICE_NAME = 'meridian-web';
 
-/**
- * Variables the live service carries that nothing in this repository reads: no file under
- * backend/, scripts/ or infra/ names them, and LangGraph lives only in examples/langgraph/.
- * They came from older releases through publish.py, which keeps the live variables under the new
- * ones. They stay here so the import matches the live service exactly. Removing them is a
- * separate, reviewed change: empty this object and deploy the stack after the import.
- */
-export const LEGACY_LIVE_ENVIRONMENT: Record<string, string> = {
-  AGENTCORE_GATEWAY_SEARCH_TOOL: 'SemanticTripSearchLambda___semantic_trip_search',
-  LANGGRAPH_CHECKPOINT_DATA_API: 'true',
-  LANGGRAPH_CHECKPOINT_REQUIRED: 'true',
-};
-
 const ECR_IMAGE = /^\d{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com\/[a-z0-9._/-]+:[A-Za-z0-9._-]+$/;
 
 export interface MeridianWebServiceStackProps extends StackProps {
@@ -60,13 +47,12 @@ export class MeridianWebServiceStack extends Stack {
 
   constructor(scope: Construct, id: string, props: MeridianWebServiceStackProps) {
     super(scope, id, props);
-    const { apiTokenSecretArn } = props;
+    const { apiTokenSecretArn, environment } = props;
     if (!ECR_IMAGE.test(props.imageUri)) {
       throw new Error(
         'imageUri must be a literal ECR image like <acct>.dkr.ecr.<region>.amazonaws.com/repo:tag',
       );
     }
-    const environment = { ...LEGACY_LIVE_ENVIRONMENT, ...props.environment };
 
     this.service = new apprunner.CfnService(this, 'BackendService', {
       serviceName: SERVICE_NAME,

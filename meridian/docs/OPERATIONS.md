@@ -2278,16 +2278,11 @@ tracked file:
    status is `RUNNING`, and no new operation appears in `list-operations`. Run
    `python scripts/published.py`.
 
-**Variables nothing reads.** The live service carries three variables that no file in the
-repository reads: `AGENTCORE_GATEWAY_SEARCH_TOOL` and two checkpoint settings with the
-`LANGGRAPH_` prefix. `LEGACY_LIVE_ENVIRONMENT` in the stack file names them; the framework lives
-only in `examples/langgraph/`. They reached the service through
-`publish.py`, which keeps the live variables under the new ones. The stack lists them in
-`LEGACY_LIVE_ENVIRONMENT` so the import is an exact match. Remove them later, never during the
-import: empty that object in a reviewed change, run the check, read `cdk diff`, and deploy
-`MeridianWebService` once, with the live image and approval. That is an `UpdateService` and a
-deployment. Confirm first that the image the service runs does not read them: the repository
-shows no reader, but the running image is not this checkout.
+**Variables.** The template sets exactly the variables `serviceEnvironment()` builds.
+`publish.py` keeps every live variable under the new ones, so a variable the code stops setting
+stays on the service until a `MeridianWebService` deploy removes it: run the check, read
+`cdk diff`, and deploy once, with the live image and approval. That is an `UpdateService` and a
+deployment.
 
 **Updates after the import.** `publish.py` remains the update path until a reviewed follow-up moves
 its `update_service` step to the stack. It changes the image and environment through the API, so
@@ -2328,9 +2323,9 @@ origin of `MeridianWeb` at the Express service:
 
 The service runs the same image as the App Runner path (both build `meridian/Dockerfile` for
 linux/amd64 with the same asset properties, so the tag is the same) with the same environment and
-secret references. `LEGACY_LIVE_ENVIRONMENT` is App Runner only and is not carried over. It is pinned
-to 1 vCPU and 2 GB, container port 8000, health check path `/health` (the backend's public
-liveness route), 1 to 4 tasks scaling on 60 percent average CPU, and a log group kept 30 days.
+secret references. It is pinned to 1 vCPU and 2 GB, container port 8000, health check path
+`/health` (the backend's public liveness route), 1 to 4 tasks scaling on 60 percent average CPU,
+and a log group kept 30 days.
 
 **Prerequisites.** Everything the App Runner path needs, except the App Runner service: the
 Aurora cluster, the AgentCore Runtimes, the identity stack (`jwt` release), a complete

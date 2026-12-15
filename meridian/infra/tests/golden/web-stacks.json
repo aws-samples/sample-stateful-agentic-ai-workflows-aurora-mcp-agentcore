@@ -1,24 +1,24 @@
 {
   "generatedFrom": "c3fc27a9",
-  "note": "sha256 of each stack template as built at that commit, with every 64-hex string replaced by <sha256>, synthesized with the fake context of express.test.cjs (IMPORT_CONTEXT, App Runner host set). The jwt and jwt-tightened entries are unchanged since then; the iam entries were regenerated when the iam release moved to the meridian_backend login (Backend, Roles and Service change by one line each, MeridianWeb is unchanged). Regenerate only for an intended change to these stacks.",
+  "note": "sha256 of each stack template as built at that commit, with every 64-hex string replaced by <sha256>, synthesized with the fake context of express.test.cjs (IMPORT_CONTEXT, App Runner host set). The jwt and jwt-tightened entries are unchanged since then; the iam entries were regenerated when the iam release moved to the meridian_backend login (Backend, Roles and Service change by one line each, MeridianWeb is unchanged). Regenerate only for an intended change to these stacks. The MeridianWebService entries were regenerated when the stack stopped setting three variables no code reads (AGENTCORE_GATEWAY_SEARCH_TOOL, LANGGRAPH_CHECKPOINT_DATA_API, LANGGRAPH_CHECKPOINT_REQUIRED): with those three put back, each template hashes to its earlier entry.",
   "scenarios": {
     "iam": {
       "MeridianWeb": "a5f0982a3ab20e348ff8449926234272335b58b0898aaac7bddb5ee5c15b0bb7",
       "MeridianWebBackend": "8dbf8ad516769a4af62530bf9605315bad21ee9f7db96df2176dbd269a5b5c93",
       "MeridianWebRoles": "6a0eabd4dec7d037663d2569ee6050513b7102f7c3fc7842dbb1a79bdc6ab1da",
-      "MeridianWebService": "3705372340d75333b6307ef6a7752d946619de52462782ebbace5d19ca254d76"
+      "MeridianWebService": "fd92b481d2daabb985b4c099b20f0abee5abed44b1c9d0c250d196fd85adeaf5"
     },
     "jwt": {
       "MeridianWeb": "c2223e1e40c418c9fe9607030fadcfb2c8c7294d6739caf6cc07a26708bff5e5",
       "MeridianWebBackend": "d58c011de8107d4f17e55f8b48fb85b166506debce213e576cb783c09f419edd",
       "MeridianWebRoles": "1aec5187d44d7e1b8c5277dcc24139c0cc2cb406caff924c1161b29208f0ce09",
-      "MeridianWebService": "b76039f7382c0744faa7a4fcd121a4c6d1fe9973867787d522ff4561a5903409"
+      "MeridianWebService": "fa709e34cfbe7370bd330c83097dd8b07c78ce01ce4cb79d81a2475ac89d8a26"
     },
     "jwt-tightened": {
       "MeridianWeb": "c2223e1e40c418c9fe9607030fadcfb2c8c7294d6739caf6cc07a26708bff5e5",
       "MeridianWebBackend": "d58c011de8107d4f17e55f8b48fb85b166506debce213e576cb783c09f419edd",
       "MeridianWebRoles": "422c586536ad76304234257f95f8b4fb5073f06b8fb43182d1e024d72af6e5d8",
-      "MeridianWebService": "b76039f7382c0744faa7a4fcd121a4c6d1fe9973867787d522ff4561a5903409"
+      "MeridianWebService": "fa709e34cfbe7370bd330c83097dd8b07c78ce01ce4cb79d81a2475ac89d8a26"
     }
   }
 }

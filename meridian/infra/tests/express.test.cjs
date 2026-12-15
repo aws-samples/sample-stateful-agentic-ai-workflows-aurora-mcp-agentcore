@@ -8,7 +8,7 @@ const { App, aws_s3_deployment: s3deploy } = require('aws-cdk-lib');
 const { defineWebApp } = require('../dist/lib/meridian-web-app');
 const { MeridianWebBackendStack } = require('../dist/lib/meridian-web-backend-stack');
 const { MeridianWebRolesStack } = require('../dist/lib/meridian-web-roles-stack');
-const { MeridianWebServiceStack, LEGACY_LIVE_ENVIRONMENT } = require('../dist/lib/meridian-web-service-stack');
+const { MeridianWebServiceStack } = require('../dist/lib/meridian-web-service-stack');
 const { MeridianWebStack, serviceEnvironment } = require('../dist/lib/meridian-web-stack');
 const { rolesStackWiring } = require('../dist/lib/meridian-web-wiring');
 
@@ -246,7 +246,7 @@ test('the service runs the same image asset as the App Runner backend stack', (t
   assert.deepEqual(templates.MeridianWebExpress.Outputs.ImageUri.Value, backendImage);
 });
 
-test('the environment is the App Runner environment without the legacy keys', (t) => {
+test('the environment is the App Runner environment', (t) => {
   stubSite(t);
   const { Properties: p } = service(synthesize(express));
   const names = p.PrimaryContainer.Environment.map((v) => v.Name);
@@ -256,9 +256,6 @@ test('the environment is the App Runner environment without the legacy keys', (t
     Object.fromEntries(p.PrimaryContainer.Environment.map((v) => [v.Name, v.Value])),
     expected,
   );
-  for (const legacy of Object.keys(LEGACY_LIVE_ENVIRONMENT)) {
-    assert.ok(!names.includes(legacy), legacy);
-  }
   assert.equal(expected.MERIDIAN_AGENTCORE_AUTH, 'jwt');
 });
 

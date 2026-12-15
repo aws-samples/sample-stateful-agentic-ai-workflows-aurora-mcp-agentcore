@@ -62,6 +62,31 @@ constraints and ignores `uv.lock`. Those constraints pin every package, so deplo
 resolve the same versions today (the lock adds the two platform-marked packages above). They agree
 because of the pins, not because deploy reads the lock.
 
+## Audit status - December 15, 2026
+
+Twelve open Dependabot alerts on December 15, 2026. This change fixes eight; four stay open.
+
+- `examples/langgraph`: `langgraph` 1.2.11 to 1.2.25 (GHSA-3fx2-cqw9-xr3c, fixed in 1.2.14), which
+  moves `langgraph-prebuilt` to 1.1.3. `langgraph-sdk` 0.4.17 was already past the fix.
+- Frontend: ESLint 8 to 10.17.0 with a flat config (`eslint.config.js`), `typescript-eslint` 8.76.0,
+  `eslint-plugin-react-hooks` 7.1.1 (only its two classic rules, as before) and
+  `eslint-plugin-react-refresh` 0.5.8. This removes `glob` 7 and `rimraf` 3 (GHSA-c6wh-w8c3-cv3g) and
+  leaves `minimatch` 11.0.13 only (GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249). ESLint 10's recommended
+  set adds `preserve-caught-error`, so `src/api/client.ts` passes the caught error as `cause`.
+  `npm audit` reports nothing.
+- AgentCore CDK: `@aws-sdk/xml-builder` 3.972.45 no longer depends on `fast-xml-parser`, so
+  GHSA-7cfw-w2rf-f3jc and GHSA-474x-hrwr-fgx4 leave the lock with it.
+- AgentCore CDK overrides `glob` to 14.0.9 and `minimatch` to 11.0.13 (GHSA-c6wh-w8c3-cv3g,
+  GHSA-qxr8-q827-836c). Only those majors are fixed, and Jest 30.5.2 and `test-exclude` 8.0.0, the
+  latest releases, still ask for `glob` 13 and `minimatch` 10. Both run only under Jest. Drop each
+  override when Jest and `test-exclude` accept the fixed major.
+- Still open, four alerts: GHSA-c859-jr93-m5j4 and GHSA-g3hv-75wg-m249 in both CDK projects, for the
+  `minimatch` 10.2.5 that `aws-cdk-lib` 2.273.0 bundles. An override cannot reach a bundled package.
+  `aws-cdk-lib` 2.278.0 is the first release that bundles `minimatch` 11, and it writes a cloud
+  assembly schema newer than 54, which the AgentCore CLI 0.31.2 (the last 0.x release) cannot read
+  (see November 3). It runs only while CDK synthesizes, over paths written in this repository. These
+  close when `aws-cdk-lib` moves together with the AgentCore CLI.
+
 ## Audit status - November 15, 2026
 
 - Backend lock: GHSA-mf5v-w3w3-f6cg (CVE-2026-126360), slow `traceparent` parsing in

@@ -147,16 +147,16 @@ async function streamRequest<T extends StreamedResult>(
         if (error instanceof SignInRequiredError) {
           await request.refresh();
           request.signOut();
-          throw new Error(SESSION_ENDED_MESSAGE);
+          throw new Error(SESSION_ENDED_MESSAGE, { cause: error });
         }
         if (!(error instanceof TokenExpiredError)) throw error;
         if (error.contentDelivered) {
           void request.refresh();
-          throw new Error(STREAM_REFRESHED_MESSAGE);
+          throw new Error(STREAM_REFRESHED_MESSAGE, { cause: error });
         }
         if (attempt > 0 || !await request.refresh()) {
           request.signOut();
-          throw new Error(SESSION_ENDED_MESSAGE);
+          throw new Error(SESSION_ENDED_MESSAGE, { cause: error });
         }
       }
     }

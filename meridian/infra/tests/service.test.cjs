@@ -2,10 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { App } = require('aws-cdk-lib');
 const { Template } = require('aws-cdk-lib/assertions');
-const {
-  LEGACY_LIVE_ENVIRONMENT,
-  MeridianWebServiceStack,
-} = require('../dist/lib/meridian-web-service-stack');
+const { MeridianWebServiceStack } = require('../dist/lib/meridian-web-service-stack');
 const { serviceEnvironment } = require('../dist/lib/meridian-web-stack');
 
 const IMAGE = '123456789012.dkr.ecr.us-east-1.amazonaws.com/cdk-assets:abc123';
@@ -84,29 +81,18 @@ test('the image, access role and port come from props and auto deploy is off', (
   assert.equal(source.ImageRepository.ImageConfiguration.Port, '8000');
 });
 
-test('the environment is the props plus the legacy live keys, sorted by name', () => {
+test('the environment is exactly the props, sorted by name', () => {
   assert.deepEqual(variables().map((v) => v.Name), [
-    'AGENTCORE_GATEWAY_SEARCH_TOOL',
     'AURORA_CLUSTER_ARN',
     'AURORA_SECRET_ARN',
     'ENVIRONMENT',
-    'LANGGRAPH_CHECKPOINT_DATA_API',
-    'LANGGRAPH_CHECKPOINT_REQUIRED',
     'ZED',
   ]);
   const values = Object.fromEntries(variables().map((v) => [v.Name, v.Value]));
-  assert.deepEqual(values, { ...LEGACY_LIVE_ENVIRONMENT, ...environment });
+  assert.deepEqual(values, environment);
 });
 
-test('the legacy keys are exactly the three the live service carries that no code reads', () => {
-  assert.deepEqual(Object.keys(LEGACY_LIVE_ENVIRONMENT).sort(), [
-    'AGENTCORE_GATEWAY_SEARCH_TOOL',
-    'LANGGRAPH_CHECKPOINT_DATA_API',
-    'LANGGRAPH_CHECKPOINT_REQUIRED',
-  ]);
-});
-
-test('the jwt release environment is exactly the live key set, less the legacy keys', () => {
+test('the jwt release environment is exactly the live key set', () => {
   const dotenv = {
     AURORA_CLUSTER_ARN: 'arn:aws:rds:us-east-1:123456789012:cluster:meridian',
     AURORA_SECRET_ARN: 'arn:aws:secretsmanager:us-east-1:123456789012:secret:master-AbC123',
