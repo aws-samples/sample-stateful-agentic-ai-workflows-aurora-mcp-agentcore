@@ -54,17 +54,20 @@ The job has a `Runtime lock is current` step that runs the same command and fail
 `pyproject.toml` agrees with the lock, that every lock entry has a hash, and that CI installs and
 checks the lock.
 
-Deploy does not read these locks. The AgentCore CLI (0.31.2) runs
+Deploy does not read these locks. The AgentCore CLI (1.7.0, through `@aws/agentcore-cdk`) runs
 `uv pip install -r pyproject.toml --target <staging> --python-version 3.13 --python-platform
 aarch64-manylinux2014 --only-binary :all:` (retrying `aarch64-manylinux_2_28` and
 `aarch64-manylinux_2_34`), which resolves from `pyproject.toml` with its `[tool.uv]` overrides and
-constraints and ignores `uv.lock`. Those constraints pin every package, so deploy and the lock
+constraints. A `uv.lock` beside a Runtime's `pyproject.toml` would change that: 1.x exports it and
+installs the exported requirements instead. The Runtime folders have none, and must not get one
+without a decision to deploy from it. Those constraints pin every package, so deploy and the lock
 resolve the same versions today (the lock adds the two platform-marked packages above). They agree
 because of the pins, not because deploy reads the lock.
 
 ## Audit status - December 15, 2026
 
-Twelve open Dependabot alerts on December 15, 2026. This change fixes eight; four stay open.
+Twelve open Dependabot alerts on December 15, 2026. All twelve are fixed: eight by the first change,
+four by moving both CDK projects to `aws-cdk-lib` 2.279.0 with the AgentCore CLI 1.7.0.
 
 - `examples/langgraph`: `langgraph` 1.2.11 to 1.2.25 (GHSA-3fx2-cqw9-xr3c, fixed in 1.2.14), which
   moves `langgraph-prebuilt` to 1.1.3. `langgraph-sdk` 0.4.17 was already past the fix.
@@ -80,12 +83,32 @@ Twelve open Dependabot alerts on December 15, 2026. This change fixes eight; fou
   GHSA-qxr8-q827-836c). Only those majors are fixed, and Jest 30.5.2 and `test-exclude` 8.0.0, the
   latest releases, still ask for `glob` 13 and `minimatch` 10. Both run only under Jest. Drop each
   override when Jest and `test-exclude` accept the fixed major.
-- Still open, four alerts: GHSA-c859-jr93-m5j4 and GHSA-g3hv-75wg-m249 in both CDK projects, for the
-  `minimatch` 10.2.5 that `aws-cdk-lib` 2.273.0 bundles. An override cannot reach a bundled package.
-  `aws-cdk-lib` 2.278.0 is the first release that bundles `minimatch` 11, and it writes a cloud
-  assembly schema newer than 54, which the AgentCore CLI 0.31.2 (the last 0.x release) cannot read
-  (see November 3). It runs only while CDK synthesizes, over paths written in this repository. These
-  close when `aws-cdk-lib` moves together with the AgentCore CLI.
+- The last four, GHSA-c859-jr93-m5j4 and GHSA-g3hv-75wg-m249 in both CDK projects, were the
+  `minimatch` 10.2.5 that `aws-cdk-lib` 2.273.0 bundles; an override cannot reach a bundled package.
+  `aws-cdk-lib` 2.279.0 bundles `minimatch` 11.0.12, and both projects now pin it with the CDK CLI
+  `aws-cdk` 2.1150.0 (2.1126.0 refuses its cloud assembly schema 55). The AgentCore CLI 0.31.2
+  could not read schema 55, so the AgentCore project moved with it:
+  - `@aws/agentcore` 1.7.0 (npm's `latest` tag, a stable release) and `@aws/agentcore-cdk` 1.7.0,
+    which replaces the pre-release 0.1.0-alpha.47 and its named exception. The CLI ships no
+    shrinkwrap, so `tools/agentcore-cli` installs it from a lockfile, with overrides that move
+    `zod` to 4.6.7 and the OpenTelemetry JS packages to 2.10.0 and 0.221.0; its `npm audit`
+    reports nothing.
+  - The project is in the 1.x format (`"version": 2`, `"migratedFrom": "v1"`, which keeps the
+    physical names 0.x created), and each Runtime names `platformVersion: V1` in it.
+  - CLI 1.x writes no resource IDs into its state file, so the release tool writes them from the
+    stack's outputs (`stack_state.py`); it plans with `agentcore build` and `cdk diff`, since
+    `deploy --diff` is gone, and deploys with `--skip-bootstrap`.
+  - With its default settings the CLI would pin `aws-cdk-lib` back to the release it vends;
+    `agentcore config disableDependencyManagement true` turns that off, and the release tool
+    refuses to deploy without it.
+- `aws-cdk-lib` 2.279.0 checks every synthesized template against CloudFormation rules and prints
+  the findings as warnings. The web infrastructure acknowledges three, each on its construct with
+  the reason: W3697 on the App Runner service (the rule says App Runner is in maintenance mode since
+  March 31, 2026; the Amazon ECS Express Mode stack is the way off it), W3010 on the Aurora reader
+  (its zone is chosen at deploy time) and F0001 on `MeridianWebBackend` (it has no resources only
+  when built outside the CDK CLI, as in the tests). The Aurora reader's dependency on the writer
+  moves from the deprecated `addDependency` to `addResourceDependency`; the templates are
+  unchanged.
 
 ## Audit status - November 15, 2026
 
@@ -129,7 +152,7 @@ Twelve open Dependabot alerts on December 15, 2026. This change fixes eight; fou
   range of GHSA-g3hv-75wg-m249 (`<11.0.1`), and no `aws-cdk-lib` release through 2.275.0 bundles
   `minimatch` 11. It runs only while CDK synthesizes, over paths written in this repository.
 - `aws-cdk-lib` stays at 2.273.0. From 2.274.0 it writes cloud assembly schema 55, and the CDK
-  toolkit inside the pinned AgentCore CLI 0.31.2 reads only schema 54, so every AgentCore deploy
+  toolkit inside the AgentCore CLI 0.31.2 pinned then reads only schema 54, so every AgentCore deploy
   would fail. `tests/test_version_pins.py` keeps both CDK apps on one release and the AgentCore
   app on schema 54. Move past 2.273.0 together with the AgentCore CLI.
 

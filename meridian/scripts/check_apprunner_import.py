@@ -43,7 +43,7 @@ def expected_shape(properties: dict) -> dict:
         "ImageRepositoryType": image["ImageRepositoryType"],
         "Port": config["Port"],
         "StartCommand": config.get("StartCommand"),
-        "ObservabilityConfiguration": properties.get("ObservabilityConfiguration"),
+        "ObservabilityConfiguration": _observability(properties.get("ObservabilityConfiguration")),
         "EncryptionConfiguration": properties.get("EncryptionConfiguration"),
         "Tags": _tags(properties.get("Tags")),
         "RuntimeEnvironmentVariables": _pairs(config.get("RuntimeEnvironmentVariables")),
@@ -52,6 +52,15 @@ def expected_shape(properties: dict) -> dict:
         "HealthCheckConfiguration": properties["HealthCheckConfiguration"],
         "NetworkConfiguration": properties["NetworkConfiguration"],
     }
+
+
+def _observability(value: dict | None) -> dict | None:
+    """Observability off has two forms; both compare as absent.
+
+    A service no CloudFormation update has touched returns no ``ObservabilityConfiguration``;
+    after one, App Runner returns ``{"ObservabilityEnabled": false}``.
+    """
+    return None if value in (None, {"ObservabilityEnabled": False}) else value
 
 
 def _tags(items: list[dict] | None) -> dict[str, str]:
@@ -73,7 +82,7 @@ def live_shape(service: dict, tags: list[dict] | None = None) -> dict:
         "ImageRepositoryType": image["ImageRepositoryType"],
         "Port": config.get("Port"),
         "StartCommand": config.get("StartCommand"),
-        "ObservabilityConfiguration": service.get("ObservabilityConfiguration"),
+        "ObservabilityConfiguration": _observability(service.get("ObservabilityConfiguration")),
         "EncryptionConfiguration": service.get("EncryptionConfiguration"),
         "Tags": _tags(tags),
         "RuntimeEnvironmentVariables": config.get("RuntimeEnvironmentVariables", {}),

@@ -1,12 +1,12 @@
 """
 Load AgentCore resource IDs from the @aws/agentcore CLI (preferred).
 
-The Node-based AgentCore CLI (`npm install -g @aws/agentcore@0.31.2`) is the supported
-way to provision Runtime, Gateway, Memory, and Identity.  After ``agentcore
-deploy``, resource ARNs and URLs land in:
+The Node-based AgentCore CLI (@aws/agentcore@1.7.0, pinned in meridian/tools/agentcore-cli)
+is the supported way to provision Runtime, Gateway, Memory, and Identity. CLI 1.x keeps only the
+stack ARN in its state file; ``scripts/release_identity.py deploy`` (after each deploy) and
+``release_identity.py record`` write the resource ARNs and URLs there from the stack's outputs:
 
   meridian/meridian_agentcore/agentcore/.cli/deployed-state.json
-  (auto-managed — do not edit)
 
 This module merges CLI state with optional ``.env`` overrides so the FastAPI
 workshop app and Phase 4 adapters stay in sync with what you deployed.

@@ -1,10 +1,9 @@
 """
 Bedrock AgentCore adapters for Phase 4 (Production mode).
 
-Provision and deploy with the **Node-based @aws/agentcore CLI** (preferred):
-
-    npm install -g @aws/agentcore@0.31.2
-    cd meridian/meridian_agentcore && agentcore deploy -y
+Provision and deploy with the **Node-based @aws/agentcore CLI**, pinned at
+@aws/agentcore@1.7.0 in ``meridian/tools/agentcore-cli`` and run by
+``scripts/release_identity.py deploy`` (``docs/AGENTCORE_DEPLOY_RUNBOOK.md``).
 
 Resource ARNs/URLs resolve via ``backend/agentcore/cli_config.py`` from
 ``meridian_agentcore/agentcore/.cli/deployed-state.json`` or

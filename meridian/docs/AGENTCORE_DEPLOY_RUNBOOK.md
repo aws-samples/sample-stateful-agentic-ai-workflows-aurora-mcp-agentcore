@@ -85,9 +85,14 @@ booking grants.
   uses to package the Python runtime:
 
   ```bash
-  npm install -g @aws/agentcore@0.31.2
-  agentcore --version   # 0.31.2; the release tools refuse any other release
+  (cd meridian/tools/agentcore-cli && npm ci)   # @aws/agentcore@1.7.0, from the lockfile
+  meridian/tools/agentcore-cli/node_modules/.bin/agentcore --version   # 1.7.0
+  meridian/tools/agentcore-cli/node_modules/.bin/agentcore config disableDependencyManagement true
   ```
+
+  The release tools run this copy and refuse any other release. The last line keeps the CLI from
+  rewriting the CDK app's `aws-cdk-lib` pin to the older release it vends (or refusing the newer
+  pin); the release tool refuses to deploy until it is set.
 
 - Deploy AgentCore in the Aurora cluster's Region. The defaults assume
   `us-east-1`: the rerank model is the bare `cohere.rerank-v3-5:0` (there is no
@@ -252,18 +257,22 @@ command when it is missing, so you may have done it already; running it again is
 ## 4. Deploy
 
 A new account needs four renders and four deploys, because each deploy creates an ID that the
-next render needs. This is the manual path for the default `iam` mode. Run each round from the
-repository root:
+next render needs. Run each round from `meridian/`, in either mode. The first `deploy` is a dry
+run that prints the checks; read it, then add the flags:
 
 ```bash
-python meridian/scripts/render_agentcore_config.py
-(cd meridian/meridian_agentcore && agentcore validate --json && agentcore deploy -y)
+python scripts/render_agentcore_config.py
+python scripts/release_identity.py deploy
+python scripts/release_identity.py deploy --apply --i-understand-this-changes-aws
 ```
 
-In `jwt` mode never run `agentcore deploy` bare. Use `release_identity.py deploy` for every
-round instead (see [Deploy the identity release](#deploy-the-identity-release-jwt)); it runs one
-stage, refuses unless the render, the deployed state and the live Gateway agree, and prints a
-dry-run plan first.
+Never run `agentcore deploy` bare, in either mode. `release_identity.py deploy` runs one stage,
+refuses unless the render, the deployed state and the live Gateway agree, synthesizes with
+`agentcore build` and refuses a plan (`cdk diff`) that is not the stage's, then deploys and writes
+the stack's resource IDs into the CLI's state file. AgentCore CLI 1.x writes only the stack's ARN
+there, and the render reads the stage from those IDs, so after a bare deploy the next render would
+pick the wrong stage. For `jwt`, see also
+[Deploy the identity release](#deploy-the-identity-release-jwt).
 
 Every render needs `AURORA_GATEWAY_SECRET_ARN` in `meridian/.env` (set by
 `provision_service_logins.py --login gateway --apply --i-understand-this-changes-aws --write-env`, after migration
@@ -289,15 +298,17 @@ you resume an interrupted deployment by running the render again. Check its `Bui
 against the table, then run the deploy for that stage. A deploy that failed before it created
 the stage's resource shows the same stage again. A deploy that finished moves the render to the
 next one. If the render shows an earlier stage than you expect, for example on another machine
-without the state file, pass the IDs you have: `--gateway-id` says the Gateway and its holds
-target exist, and `--policy-engine-id` adds the engine.
+without the state file or after a bare `agentcore deploy`, rebuild the state from the stack with
+`python scripts/release_identity.py record` (it reads AWS and writes only that file) and render
+again.
 
-`agentcore deploy` writes the deployed ARNs and IDs to
-`meridian/meridian_agentcore/agentcore/.cli/deployed-state.json`. If that file
-is missing, for example on another machine, pass the IDs to
-`render_agentcore_config.py` with `--gateway-id` and `--policy-engine-id`. A
-policy engine ID needs the gateway ID with it, because the engine's policies
-name the gateway.
+`release_identity.py deploy` writes the deployed ARNs and IDs to
+`meridian/meridian_agentcore/agentcore/.cli/deployed-state.json` from the stack's
+outputs. Without AWS access, pass the IDs to `render_agentcore_config.py` with
+`--gateway-id` and `--policy-engine-id` instead: `--gateway-id` says the Gateway
+and its holds target exist, and `--policy-engine-id` adds the engine. A policy
+engine ID needs the gateway ID with it, because the engine's policies name the
+gateway.
 
 ## 5. Grant the holds Lambda access to the sample traveler
 
@@ -314,9 +325,10 @@ python meridian/scripts/bind_gateway_workload.py --apply
 python meridian/scripts/sync_agentcore_env.py --write
 ```
 
-This writes `AGENTCORE_RUNTIME_ARN`, `AGENTCORE_GATEWAY_URL`,
-`AGENTCORE_MEMORY_ID`, `AGENTCORE_REGION` and the related names into
-`meridian/.env`. Restart the backend; the next Phase 4 turn calls the deployed
+This reads the stack's outputs (it rebuilds the CLI's state file first) and
+writes `AGENTCORE_RUNTIME_ARN`, `AGENTCORE_WORKFLOW_RUNTIME_ARN`,
+`AGENTCORE_GATEWAY_URL` (the Gateway of the mode in `.env`), `AGENTCORE_MEMORY_ID`
+and `AGENTCORE_REGION` into `meridian/.env`, replacing the values already there. Restart the backend; the next Phase 4 turn calls the deployed
 runtime. The backend also reads the deployment state directly through
 [`backend/agentcore/cli_config.py`](../backend/agentcore/cli_config.py);
 variables in `.env` take precedence.
@@ -479,7 +491,7 @@ Trace indexing can take about ten minutes to start after the first deploy.
 Tail the runtime while you use the app:
 
 ```bash
-(cd meridian/meridian_agentcore && agentcore logs --runtime MeridianConcierge --follow)
+(cd meridian/meridian_agentcore && ../tools/agentcore-cli/node_modules/.bin/agentcore logs runtime --name MeridianConcierge --tail)
 ```
 
 ## Deploy the identity release (jwt)

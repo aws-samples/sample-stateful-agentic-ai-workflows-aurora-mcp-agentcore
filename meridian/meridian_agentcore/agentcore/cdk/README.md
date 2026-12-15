@@ -18,9 +18,14 @@ This CDK project is managed by the AgentCore CLI. It deploys your agent infrastr
 
 ## Usage
 
-You typically don't need to interact with this directory directly. The AgentCore CLI handles synthesis and deployment:
+You typically don't need to interact with this directory directly. The AgentCore CLI (the pinned
+copy in `meridian/tools/agentcore-cli`) handles synthesis:
 
 ```bash
-agentcore deploy    # synthesizes and deploys via CDK
+agentcore build     # synthesizes the stack (no AWS calls)
 agentcore status    # checks deployment status
 ```
+
+Deploy with `python scripts/release_identity.py deploy` from `meridian/`
+([runbook](../../../docs/AGENTCORE_DEPLOY_RUNBOOK.md)), never with `agentcore deploy` or `cdk deploy`
+directly: CLI 1.x does not write the resource IDs the next render reads, and the release tool does.

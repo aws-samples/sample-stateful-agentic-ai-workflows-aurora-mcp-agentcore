@@ -1592,24 +1592,30 @@ the group is already absent. The stage 2 preflight reads the same group and refu
 while it exists, with the command to run. The operator profile needs `logs:DescribeLogGroups` and
 `logs:DeleteLogGroup` on that log group and `lambda:GetFunctionConfiguration` on the holds function.
 
-**What the plan gate accepts.** `release_identity.py deploy` runs `agentcore deploy --diff --json` and reads the
-resource lines (`[+]`, `[~]`, `[-]`, a type, a path and a logical id). It refuses a plan with no parsed
+**What the plan gate accepts.** `release_identity.py deploy` runs `agentcore build`, then `cdk diff --method
+template` on that cloud assembly with the CDK app's pinned CDK CLI (AgentCore CLI 1.x has no `deploy --diff`), and
+reads the resource lines (`[+]`, `[~]`, `[-]`, a type, a path and a logical id). It refuses a plan with no parsed
 resource line at all, in every stage, and shows the tail of the output with pool ids, client ids and the
 hosted-UI host masked. Each stage must also show its own change:
 
 | Stage | The plan must | Removals |
 | --- | --- | --- |
-| 1 `gateway` | add exactly one Gateway, the mode's, and, when the other mode's Gateway is live, remove exactly one Gateway, that one | Only resources whose path or logical id carries the replaced Gateway's construct id (`GatewayMeridianAurora` or `GatewayMeridianAuroraJwt`; the first is a prefix of the second and is told apart) and the `MeridianGovernance` engine with its rules. Any other removal, a Runtime or the Memory included, refuses the deploy |
+| 1 `gateway` | add exactly one Gateway, the mode's, and, when the other mode's Gateway is live, remove exactly one Gateway, that one | Only resources whose path or logical id carries the replaced Gateway's construct id (`GatewayMeridianAurora` or `GatewayMeridianAuroraJwt`; the first is a prefix of the second and is told apart), the holds Lambda's construct (`Application/LambdaToolTargetMeridianHolds`) and the `MeridianGovernance` engine with its rules. Any other removal, a Runtime or the Memory included, refuses the deploy |
 | 2 `targets` | add a `GatewayTarget` and a `Lambda::Function` | None allowed |
 | 3 `governance` | add a `PolicyEngine` and a `Policy` | None allowed |
-| 4 `complete` | update a `Runtime`, or add the `MeridianCatalog` target, or update a Cedar rule (`Policy`), or be a code-only Lambda hotfix: every change an update (`[~]`) of a `Lambda::Function` whose changed properties are only `Code` and `Metadata`, and nothing else | Only a target named in `RETIRED_TARGETS` (`SemanticTripSearchLambda`), and only when the same plan updates a `Runtime`; nothing else |
+| 4 `complete` | update a `Runtime`, or add the `MeridianCatalog` target, or update a Cedar rule (`Policy`), or be a code-only Lambda hotfix: every change an update (`[~]`) of a `Lambda::Function` whose changed properties are only `Code` and `Metadata`, and nothing else | Only a target named in `RETIRED_TARGETS` (`SemanticTripSearchLambda`), and only when the same plan updates a `Runtime`; and the CLI 0.x Gateway role policy (`Mcp/<Gateway construct>/Role/DefaultPolicy`), only when the same plan adds its 1.x successor (`Application/<Gateway construct>/Resource/ServiceRole/DefaultPolicy`), which happens once, in the first deploy with CLI 1.x; nothing else |
 
 Two live plans of the `complete` stage are saved, masked, in `tests/fixtures/real_plans/` (Release 2 Deploy A and
-Deploy B, 28 October 2026), and the gate's tests run against them. In that format a changed field is a
+Deploy B, 28 October 2026, printed by CLI 0.31.2), and the gate's tests run against them with the Runtime paths
+written as CLI 1.x builds them. A third, `migrate_cli_1x_diff.txt` (15 December 2026), is the plan of the first
+CLI 1.x deploy, printed by the release tool's own `cdk diff --method template` of the jwt `complete` build
+against the deployed template with its logical IDs moved as `agentcore migrate` moves them (before
+the live migration); the CDK CLI prints it on stderr, with `Output` and
+`Metadata` lines the gate does not read as resources. In that format a changed field is a
 `[~] .Field:` line (leading dot, trailing colon) with its old and new values one level deeper as `[-]` and `[+]`
 lines. The plans of stages 1 to 3 have not been captured; the other tests use fixtures built from the resource
 types, construct paths and logical ids of the synthesized template, which show the gate's logic. Read the first
-live plan of each of those stages by eye (with approval, since `agentcore deploy --diff` calls AWS) and expect
+live plan of each of those stages by eye (with approval, since `cdk diff` reads the deployed template) and expect
 the gate to refuse it with the masked output tail if the layout differs.
 
 After stage 4 the interceptor is attached with `release_identity.py gateway`. The template cannot declare it,
@@ -1668,7 +1674,6 @@ ask. Use `check --skip-service` for every read until the service moves (step 14)
 
    ```bash
    venv/bin/python scripts/render_agentcore_config.py
-   (cd meridian_agentcore && npx -y @aws/agentcore@0.31.2 validate --json)
    venv/bin/python scripts/release_identity.py deploy
    venv/bin/python scripts/release_identity.py deploy --apply --i-understand-this-changes-aws
    venv/bin/python scripts/sync_agentcore_env.py --write
@@ -1678,9 +1683,10 @@ ask. Use `check --skip-service` for every read until the service moves (step 14)
    the deployed state and the live Gateway agree on the stage (the live Gateway's targets and policy engine are
    read too), the working tree is clean, the old Gateway's role is clear, a complete snapshot of the `iam`
    release exists that was taken of the old Gateway (the dry run prints its commit and age), the proof receipt is
-   at this commit, the interceptor Lambda is deployed, and the plan from `agentcore deploy --diff --json` adds
-   the new Gateway and removes the old one and what belongs to it, and the CLI reports the pinned release
-   (0.31.2). It then runs `npx -y @aws/agentcore@0.31.2 deploy -y`, waits for the new Gateway, reads it back by name and reports the old
+   at this commit, the interceptor Lambda is deployed, the CLI reports the pinned release
+   (@aws/agentcore@1.7.0) with its dependency management off, and the plan (`cdk diff` of `agentcore build`)
+   adds the new Gateway and removes the old one and what belongs to it. It then runs `agentcore deploy
+   --skip-bootstrap`, records the stack's IDs, checks both Runtimes are on V1, waits for the new Gateway, reads it back by name and reports the old
    Gateway as `DRIFT` if it still exists, with the manual steps. The next steps are printed whatever the
    read-back found, because the deployed state has moved on. A failed deploy sends you to the stack status in
    CloudFormation first; a stack in `UPDATE_ROLLBACK_FAILED` needs `aws cloudformation
@@ -1722,10 +1728,10 @@ What is verified and what is assumed:
 | Statement | Status |
 | --- | --- |
 | No property of `AWS::BedrockAgentCore::Gateway` (including `Name` and `AuthorizerType`) causes replacement, so only a new construct id replaces the Gateway | Verified in the CloudFormation resource specification bundled with the installed AgentCore CLI (`@aws-cdk/aws-service-spec` 0.1.166) |
-| Two Gateways with the same target names cannot be synthesized; the holds Lambda name is the same in both modes | Verified by the CDK tests, against `@aws/agentcore-cdk` 0.1.0-alpha.47 |
+| Two Gateways with the same target names cannot be synthesized; the holds Lambda name is the same in both modes | Verified by the CDK tests, against `@aws/agentcore-cdk` 0.1.0-alpha.47; with 1.7.0 the holds Lambda also keeps one logical id under either Gateway |
 | The CDK wires `AGENTCORE_GATEWAY_<NAME>_URL` on every Runtime and adds `InvokeGateway` only for `AWS_IAM` | Verified in the installed construct code |
-| The CLI rebuilds `deployed-state.json` from the stack outputs, so the replaced Gateway's entry disappears | Read in the installed CLI source; not yet seen after a real deploy. The render ignores a stale engine id before the last stage, but read the file after stage 1 |
-| `agentcore deploy --diff --json` prints CDK diff lines (`[+] AWS::BedrockAgentCore::Gateway ...`) before the JSON status | Seen live for the `complete` stage (Release 2 Deploy A and Deploy B, saved masked in `tests/fixtures/real_plans/`); not yet seen for stages 1 to 3. The plan gate fails closed in every stage and prints the masked output tail, so read the first live plan of those stages by eye |
+| `release_identity.py deploy` rebuilds the resource IDs in `deployed-state.json` from the stack outputs, so the replaced Gateway's entry disappears | CLI 1.7.0 keeps only the stack's ARN there and leaves older entries as they were (read in its source), so the release tool writes them (`stack_state.record`, offline tests); not yet seen after a real deploy. Read the file after stage 1 |
+| `cdk diff` prints CDK diff lines (`[+] AWS::BedrockAgentCore::Gateway ...`) | Seen live for the `complete` stage through CLI 0.31.2 (Release 2 Deploy A and Deploy B, saved masked in `tests/fixtures/real_plans/`), and through `cdk diff --method template` for the first CLI 1.x deploy against the deployed template with its IDs moved as `agentcore migrate` moves them (`migrate_cli_1x_diff.txt`); not yet seen for stages 1 to 3. The plan gate fails closed in every stage and prints the masked output tail, so read the first live plan of those stages by eye |
 | A Cedar rule is validated against the tools that exist, so the tool precedes the rule | Documented in the runbook from the first deployment (two deploys for a tool and its rule) |
 | CloudFormation can fail to delete a role that carries an inline policy it did not create | Assumed, not observed; the pre-clean costs one idempotent command |
 | The new Gateway can be created with `CUSTOM_JWT` through the stack, and the engine attaches in `ENFORCE` mode in stage 3 | Assumed: the CDK synthesizes it, no deploy has done it |
@@ -2265,7 +2271,9 @@ tracked file:
    health check, network, observability, encryption and tags, and prints field paths only. Any
    difference means the template is wrong: fix the code or the context, never the service. The
    auto scaling configuration is an accepted match: the template names none, and the script
-   requires the live one to be the account's `DefaultConfiguration` revision 1.
+   requires the live one to be the account's `DefaultConfiguration` revision 1. Observability off
+   matches in either form App Runner returns: no `ObservabilityConfiguration` before the first
+   CloudFormation update, `{"ObservabilityEnabled": false}` after it.
 4. **Import** from `infra/`: `npx cdk import MeridianWebService --resource-mapping
    ../.local/apprunner-import-mapping.json` plus the same `-c` values. The prompt must list the
    service and nothing else. The `AWS::CDK::Metadata` resource is not a resource to import; if the
@@ -2781,12 +2789,12 @@ the FastAPI backend on App Runner, both in the primary Region (`MERIDIAN_WEB_REG
 | `AgentCore platform not configured` | The backend has no runtime, gateway or memory ID. Run `python scripts/sync_agentcore_env.py --write` and restart the backend. Production does not fall back to direct Aurora access. |
 | `runtimeSessionId ... valid min length: 33` | The runtime session ID is too short. Restart the backend on current code; `_build_runtime_session_id` in `backend/agentcore/runtime.py` builds a valid ID. |
 | Gateway reports `no targets were configured` | A target is missing. Check that `meridian-catalog-tools` exists, render the config and run `agentcore deploy -y`. |
-| Production returns no packages | Run `python scripts/verify_agentcore.py` (expect eleven tools) and watch `agentcore logs --runtime MeridianConcierge --follow` while you repeat the prompt. |
+| Production returns no packages | Run `python scripts/verify_agentcore.py` (expect eleven tools) and watch `agentcore logs runtime --name MeridianConcierge --tail` while you repeat the prompt. |
 | A hold returns `traveler_not_authorized` | The holds Lambda role has no grant. Run `python scripts/bind_gateway_workload.py --apply`. |
 | Hosted Phase 4 or 5 returns `aws_iam subject is not authorized for traveler` | The App Runner instance role has no grant for that traveler. Run `python scripts/bind_web_backend_role.py --apply`, with `--traveler trv_demo_decoy` for Jordan Lee. |
 | Every hold is denied, including confirmed ones | If `verify_agentcore.py` shows the policy engine `MISSING`, render (it must print `Configuration complete.`) and deploy. If it shows `ACTIVE` and `ENFORCE`, read the denied span's `arguments`: the ceiling is the traveler's saved per-person budget times the party size, and packages above it are refused. |
-| The runtime replies but the trace has no gateway spans | The runtime runs older code. `agentcore status` shows the version; `agentcore deploy -y` publishes `app/MeridianConcierge`. |
-| `agentcore` fails with a cloud assembly schema version error | The CLI that ran is not the pinned release (unscoped `npx agentcore` can resolve an older cached CLI). Run `npx -y @aws/agentcore@0.31.2`. |
+| The runtime replies but the trace has no gateway spans | The runtime runs older code. `agentcore status` shows the version; render and run `release_identity.py deploy` to publish `app/MeridianConcierge`. |
+| `agentcore` fails with a cloud assembly schema version error | The CLI that ran is not the pinned release (unscoped `npx agentcore` can resolve an older cached CLI). Run `npm ci` in `meridian/tools/agentcore-cli` and use that copy (@aws/agentcore@1.7.0), as the release tools do. |
 | `/api/health` reports `workflow_runtime_configured: false`, or Phase 5 reports AgentCore is not configured | The backend has no `AGENTCORE_WORKFLOW_RUNTIME_ARN`. Deploy `MeridianWorkflow`, run `python scripts/sync_agentcore_env.py --write` and restart the backend. See [Run the workflow Runtime](#run-the-workflow-runtime). |
 | Sign-in returns to the sign-in screen with "Sign-in was not completed" | The user has no active `cognito` binding, so the trigger refused the token. Run `python scripts/seed_cognito_users.py --apply`. |
 | The API returns 401 "A valid Meridian sign-in is required." | The token failed a check: expired, another app client, an ID token, or no `traveler_id` claim. Sign in again; the backend log names the reason code. |

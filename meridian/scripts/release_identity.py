@@ -13,6 +13,7 @@ Every command that changes AWS is a dry run unless it gets both ``--apply`` and
     python scripts/release_identity.py deploy [--to iam|jwt]
         [--apply --i-understand-this-changes-aws]
     python scripts/release_identity.py holds-logs [--apply --i-understand-this-changes-aws]
+    python scripts/release_identity.py record
     python scripts/release_identity.py snapshot --service-arn ARN [--accept-baseline]
     python scripts/release_identity.py rollback [--snapshot FILE]
         [--apply --i-understand-this-changes-aws]
@@ -38,14 +39,19 @@ neither CloudFormation nor ``UpdateGateway`` can, so the jwt Gateway is a new Ga
 ``deploy`` builds. On a finished jwt Gateway an apply writes the invoke grant, sends one complete
 update that adds the interceptor and reads it back; ``--only revoke`` (and ``--to iam``) detach it
 and remove the grant, which is also how the Gateway that is about to be replaced is cleaned.
-``deploy`` is the only safe way to run ``agentcore deploy -y`` in a release. It deploys one build
+``deploy`` is the only safe way to run ``agentcore deploy``. It deploys one build
 stage of the mode's Gateway (gateway, targets, governance, complete; see ``stages.py``): a dry run
 reads the render, the CLI's deployed state and the live Gateway and refuses (exit 2) unless they
 agree on the stage and, for the first stage, everything the irreversible replacement of the other
 mode's Gateway needs is in place. An apply then checks that the AgentCore CLI reports the pinned
-release, reads the plan with ``agentcore deploy --diff --json`` and refuses one that is not the
-stage's plan, runs ``agentcore deploy -y`` and reads the Gateway back by name; it never changes the
-Gateway itself. Both CLI calls run ``npx -y @aws/agentcore@<settings.AGENTCORE_CLI_VERSION>``.
+release (``@aws/agentcore@<settings.AGENTCORE_CLI_VERSION>``, installed by ``npm ci`` in
+``meridian/tools/agentcore-cli``) and that its dependency management is off, synthesizes with
+``agentcore build``, reads the plan with ``cdk diff`` and refuses one that is not the stage's plan,
+runs ``agentcore deploy --skip-bootstrap``, records the stack's ids in the CLI's state file,
+checks the deployed template sets platform version V1 on both Runtimes and reads the Gateway
+back by name; it never changes the Gateway itself.
+``record`` rebuilds the CLI's state file from the stack's outputs (it reads AWS and writes only
+that file), for a deploy the release tool did not run or a machine without the file.
 Before anything else, plan or apply, it refuses (exit 2) a missing or stale staged Concierge copy or
 Workflow bundle, through the two stagers' own ``check`` functions; the message names the stager.
 ``holds-logs`` deletes the old holds function's retained log group (``/aws/lambda/`` plus the
@@ -59,7 +65,7 @@ finding, unless ``--accept-baseline``). ``rollback`` restores it (the newest sna
 release that is not live, or ``--snapshot FILE``, which every command it prints passes) in the
 reverse of the release order, reading each hop back (dry run by default; the roles stack and the
 Cedar rules are checked and their commands printed, including the IAM render and ``agentcore
-deploy -y`` that put the Runtime roles' InvokeGateway statement back); it exits 1 when any hop is
+deploy`` that put the Runtime roles' InvokeGateway statement back); it exits 1 when any hop is
 not restored.
 
 Exit codes, the same for every command:
@@ -100,6 +106,7 @@ from scripts.identity_release import runtime_roles, settings  # noqa: E402
 from scripts.identity_release import lambda_release  # noqa: E402
 from scripts.identity_release import gateway_release  # noqa: E402
 from scripts.identity_release import holds_logs, rollback, snapshot  # noqa: E402
+from scripts.identity_release import stack_state, stages  # noqa: E402
 from scripts.provision_service_logins import redact, require_account  # noqa: E402
 from scripts.sync_cognito_env import FRONTEND_ENV_FILE, stack_outputs  # noqa: E402
 
@@ -135,6 +142,7 @@ class Dependencies:
     hosted_release_path: Path = field(default=snapshot.HOSTED_RELEASE_PATH)
     sleep: Callable[[float], None] = time.sleep
     agentcore_dir: Path = field(default=settings.AGENTCORE_DIR)
+    agentcore_config: Path = field(default=settings.AGENTCORE_GLOBAL_CONFIG)
     run_command: Callable[[Sequence[str], Path], tuple[int, str]] = deploy_order.run_command
     runtime_copy_problems: Callable[[], list[str]] = deploy_order.runtime_copy_problems
 
@@ -197,6 +205,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="delete the old holds function's retained log group between stage 1 and stage 2")
     holds_logs.add_arguments(holds)
     add_apply_flags(holds)
+    commands.add_parser(
+        "record", allow_abbrev=False,
+        help="rebuild the CLI's deployed state from the stack's outputs (reads AWS, writes the "
+             "local state file only)")
     save = commands.add_parser("snapshot", allow_abbrev=False,
                                help="save the configuration the release replaces (read-only)")
     snapshot.add_arguments(save)
@@ -392,13 +404,31 @@ def run_gateway(args: argparse.Namespace, deps: Dependencies) -> int:
 
 
 def run_deploy(args: argparse.Namespace, deps: Dependencies) -> int:
-    """Plan, or run, `agentcore deploy -y` in the order CloudFormation allows."""
+    """Plan, or run, `agentcore deploy` in the order CloudFormation allows."""
     return deploy_order.run(args, deps, say)
 
 
 def run_holds_logs(args: argparse.Namespace, deps: Dependencies) -> int:
     """Plan, or delete, the holds function's retained log group and read back that it is gone."""
     return holds_logs.run(args, deps, say)
+
+
+def run_record(args: argparse.Namespace, deps: Dependencies) -> int:
+    """Rebuild the CLI's deployed state from the stack's outputs and say the stage it reads as."""
+    del args
+    _account, region = settings.deployment_target(deps.env)
+    session = deps.session(region)
+    require_account(session.client("sts"), deps.env["AURORA_CLUSTER_ARN"])
+    resources = stack_state.record(deps.agentcore_dir, session.client("cloudformation"))
+    gateway = settings.gateway_logical_name(settings.release_mode(deps.env))
+    state = {"targets": {"_": {"resources": resources}}}
+    stage = stages.stage_for(stages.deployed_ids(state, "_", gateway))
+    gateways = sorted(resources["mcp"]["gateways"])
+    say(f"Recorded {resources['stackName']}: {len(resources['runtimes'])} Runtime(s), "
+        f"Gateway(s) {', '.join(gateways) or 'none'}, {len(resources['policies'])} Cedar "
+        f"rule(s), in meridian_agentcore/{stack_state.STATE_FILE}.")
+    say(f"The render will build stage {stage} of the {gateway} Gateway.")
+    return 0
 
 
 def run_snapshot(args: argparse.Namespace, deps: Dependencies) -> int:
@@ -414,7 +444,7 @@ def run_rollback(args: argparse.Namespace, deps: Dependencies) -> int:
 HANDLERS = {"check": run_check, "interceptor": run_interceptor,
             "interceptor-delete": run_interceptor_delete, "lambdas": run_lambdas,
             "gateway": run_gateway,
-            "deploy": run_deploy, "holds-logs": run_holds_logs,
+            "deploy": run_deploy, "holds-logs": run_holds_logs, "record": run_record,
             "snapshot": run_snapshot, "rollback": run_rollback}
 
 
@@ -426,7 +456,7 @@ def main(argv: list[str] | None = None, deps: Dependencies | None = None) -> int
         return HANDLERS[args.command](args, deps)
     except (settings.ReleaseConfigError, interceptor_lambda.DeployError,
             gateway_release.GatewayError, deploy_order.DeployOrderError,
-            holds_logs.HoldsLogsError) as exc:
+            holds_logs.HoldsLogsError, stack_state.StackStateError) as exc:
         print(f"error: {mask(str(exc))}", file=sys.stderr)
         return EXIT_COULD_NOT_RUN
     except (BotoCoreError, ClientError) as exc:

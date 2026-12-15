@@ -9,12 +9,12 @@ policies decide on every call.  This adapter is the laptop-side client the
 backend keeps for pre-session checks and smoke tests: ``tools/list`` and a
 single ``tools/call`` signed with the caller's own credentials.
 
-Configuration (preferred — @aws/agentcore CLI):
+Configuration (preferred — @aws/agentcore CLI, through the release tool):
 
-    cd meridian/meridian_agentcore
-    agentcore validate --json
-    agentcore deploy -y
-    cd .. && python scripts/sync_agentcore_env.py --write
+    cd meridian
+    python scripts/render_agentcore_config.py
+    python scripts/release_identity.py deploy   # dry run; --apply after reading it
+    python scripts/sync_agentcore_env.py --write
 
 Gateway URL is loaded from ``meridian_agentcore/agentcore/.cli/deployed-state.json``
 or env override:

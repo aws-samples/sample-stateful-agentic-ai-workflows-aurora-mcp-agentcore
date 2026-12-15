@@ -1,13 +1,16 @@
-r"""Read the ``agentcore deploy --diff --json`` plan and judge it for the stage being deployed.
+r"""Read the CDK diff of the next deploy and judge it for the stage being deployed.
 
-``agentcore deploy --diff --json`` prints the CDK text diff and then a JSON status object. The
-installed CLI reads the diff itself with ``/^\[([+~-])\]\s+(\S+)\s+(\S+)/`` on ANSI-stripped
-lines: ``[+] AWS::BedrockAgentCore::Gateway <path> <logical id>`` for a resource, and indented
-``├─ [~] Property`` lines under it. This module parses that text. The format was read from the
-CLI's source and has since been checked against two live plans (Release 2 Deploy A and Deploy B,
-saved masked as ``tests/fixtures/real_plans/``). The gate fails closed in two ways: a plan with
-no parsed resource line at all is a finding in every stage (with the masked tail of the output,
-so the real format can be read), and every stage must show the change it exists to make.
+``deploy_order`` synthesizes with ``agentcore build`` and runs the CDK CLI's ``cdk diff --method
+template`` on that cloud assembly (AgentCore CLI 1.x has no ``deploy --diff``). The CDK text diff
+has ``[+] AWS::BedrockAgentCore::Gateway <path> <logical id>`` for a resource and indented
+``├─ [~] Property`` lines under it; the path is the construct path without the stack name and
+without a last ``Resource`` or ``Default`` part. This module parses that text. The line format was
+checked against two live plans of AgentCore CLI 0.31.2, which printed the same CDK diff (Release 2
+Deploy A and Deploy B, saved masked as ``tests/fixtures/real_plans/``). The construct paths are
+those of ``@aws/agentcore-cdk`` 1.x, read from its synthesized template. The gate fails closed in
+two ways: a plan with no parsed resource line at all is a finding in every stage (with the masked
+tail of the output, so the real format can be read), and every stage must show the change it
+exists to make.
 
 In the live format a changed field is a ``[~] .Field:`` line (leading dot, trailing colon) and its
 old and new values follow one level deeper as ``[-] old`` and ``[+] new`` lines. Those value lines
@@ -37,8 +40,9 @@ the function ARN and the inline tool definitions, so a target change is a schema
 change, never a code change. Every other stage is unchanged.
 
 The first stage may remove only what belongs to the replaced Gateway (every resource whose path
-or logical id carries its construct id) and the Cedar engine with its rules, which the first stage
-render leaves out. Every other removal is a finding, and the later stages refuse any removal
+or logical id carries its construct id), the Cedar engine with its rules and the holds Lambda's
+construct (``Application/LambdaToolTargetMeridianHolds``, outside the Gateway's since CLI 1.x),
+which the first stage render leaves out. Every other removal is a finding, and the later stages refuse any removal
 except the retired target at the ``complete`` stage.
 """
 
@@ -57,6 +61,7 @@ FUNCTION_TYPE = "AWS::Lambda::Function"
 ENGINE_TYPE = "AWS::BedrockAgentCore::PolicyEngine"
 POLICY_TYPE = "AWS::BedrockAgentCore::Policy"
 RUNTIME_TYPE = "AWS::BedrockAgentCore::Runtime"
+IAM_POLICY_TYPE = "AWS::IAM::Policy"
 ENGINE_TYPES = (ENGINE_TYPE, POLICY_TYPE)
 EXPECTED = {
     stages.TARGETS: ("+", (TARGET_TYPE, FUNCTION_TYPE)),
@@ -64,7 +69,8 @@ EXPECTED = {
     stages.COMPLETE: ("~", (RUNTIME_TYPE,)),
 }
 CATALOG_TARGET = "MeridianCatalog"
-CONCIERGE_RUNTIME = "AgentMeridianConcierge"
+CONCIERGE_RUNTIME = "RuntimeMeridianConcierge"
+HOLDS_CONSTRUCT = f"LambdaToolTarget{settings.HOLDS_TARGET}"
 CODE_ONLY_RULE = "code-only Lambda hotfix"
 # A target a release replaced. Its removal is the one removal a complete-stage plan may carry.
 RETIRED_TARGETS = ("SemanticTripSearchLambda",)
@@ -214,7 +220,7 @@ def _concierge_updated(changes: list[Change]) -> bool:
     """Whether the plan updates the Concierge Runtime, the one that calls the retired target."""
     return any(
         c.kind == "~" and c.type == RUNTIME_TYPE
-        and re.search(rf"/{CONCIERGE_RUNTIME}/Runtime(?:\s|$)", c.rest) is not None
+        and re.search(rf"/{CONCIERGE_RUNTIME}/Runtime/Resource(?:\s|$)", c.rest) is not None
         for c in changes
     )
 
@@ -309,8 +315,11 @@ def _expected_findings(changes: list[Change], stage: str) -> list[str]:
 
 
 def _belongs_to_replaced(change: Change, replaced: str) -> bool:
-    """Whether a removal is the replaced Gateway's own construct, or the Cedar engine."""
+    """Whether a removal is the replaced Gateway's own construct, the Cedar engine or the holds
+    Lambda's construct (the first stage render has no holds target)."""
     if change.type in ENGINE_TYPES and stages.ENGINE_NAME in change.rest:
+        return True
+    if re.search(rf"(?:^|\s)Application/{HOLDS_CONSTRUCT}(?:/|\s|$)", change.rest):
         return True
     return names_gateway(change, replaced)
 
@@ -326,6 +335,23 @@ def _retired_construct(change: Change) -> bool:
         for name in RETIRED_CONSTRUCTS)
 
 
+def _moved_to_cli_1x(change: Change, changes: list[Change], mode: str) -> bool:
+    """Whether a removal is the CLI 0.x Gateway role policy that ``@aws/agentcore-cdk`` 1.x moved.
+
+    1.x keeps the Gateway role's grants in a policy under ``Application/``, so the first 1.x deploy
+    of a stack 0.x built deletes the 0.x policy, whose path is under ``Mcp/`` (15 Dec 2026). The
+    same plan must add its successor. No 1.x stack has an ``Mcp/`` path, so after that deploy
+    this matches nothing.
+    """
+    construct = re.escape(construct_id(mode))
+    old = rf"(?:^|\s)Mcp/{construct}/Role/DefaultPolicy(?:\s|$)"
+    new = rf"(?:^|\s)Application/{construct}/Resource/ServiceRole/DefaultPolicy(?:\s|$)"
+    if change.kind != "-" or change.type != IAM_POLICY_TYPE or not re.search(old, change.rest):
+        return False
+    return any(c.kind == "+" and c.type == IAM_POLICY_TYPE and re.search(new, c.rest)
+               for c in changes)
+
+
 def _removal_findings(changes: list[Change], stage: str, mode: str,
                       replacing: bool) -> list[str]:
     replaced = _other(mode)
@@ -335,7 +361,8 @@ def _removal_findings(changes: list[Change], stage: str, mode: str,
     for c in changes:
         if c.kind != "-":
             continue
-        if stage == stages.COMPLETE and _retired_construct(c):
+        if stage == stages.COMPLETE and (_retired_construct(c)
+                                         or _moved_to_cli_1x(c, changes, mode)):
             continue
         if stage == stages.COMPLETE and _retired_target(c):
             if not concierge_updated:
@@ -349,9 +376,10 @@ def _removal_findings(changes: list[Change], stage: str, mode: str,
             continue
         found.append(
             f"the plan deletes {c.type} ({c.rest}); only the replaced {replaced} Gateway's own "
-            "constructs and the Cedar engine may go in the first stage, a target or construct a "
-            "release retired may go at the complete stage, and nothing else may go, so a stale "
-            "state file or render would do this: run the render again")
+            "constructs, the holds Lambda and the Cedar engine may go in the first stage, a "
+            "target or construct a release retired, or the CLI 0.x Gateway role policy with its "
+            "1.x successor added, may go at the complete stage, and nothing else may go, so a "
+            "stale state file or render would do this: run the render again")
     return found
 
 

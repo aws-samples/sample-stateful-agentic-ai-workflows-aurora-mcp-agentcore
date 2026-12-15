@@ -95,8 +95,19 @@ def test_agentcore_runtimes_and_targets_run_the_pinned_python():
 
 
 CDK_APPS = ["infra", "meridian_agentcore/agentcore/cdk"]
-# The CDK toolkit inside the pinned AgentCore CLI reads cloud assembly schema 54 only.
-AGENTCORE_CLI_SCHEMA_MAJOR = 54
+AGENTCORE_APP_LOCK = MERIDIAN / "meridian_agentcore" / "agentcore" / "cdk" / "package-lock.json"
+AGENTCORE_CLI_LOCK = MERIDIAN / "tools" / "agentcore-cli" / "package-lock.json"
+
+
+def schema_majors(lock: pathlib.Path) -> dict[str, int]:
+    packages = json.loads(lock.read_text())["packages"]
+    majors = {
+        path: int(entry["version"].split(".")[0])
+        for path, entry in packages.items()
+        if path.endswith("node_modules/@aws-cdk/cloud-assembly-schema")
+    }
+    assert majors, f"no cloud assembly schema in {lock.relative_to(MERIDIAN)}"
+    return majors
 
 
 def test_cdk_apps_pin_one_exact_aws_cdk_lib():
@@ -106,17 +117,14 @@ def test_cdk_apps_pin_one_exact_aws_cdk_lib():
     assert EXACT.match(specs[CDK_APPS[0]]), specs
 
 
-def test_agentcore_app_writes_the_schema_the_pinned_cli_reads():
-    lock = MERIDIAN / "meridian_agentcore" / "agentcore" / "cdk" / "package-lock.json"
-    packages = json.loads(lock.read_text())["packages"]
-    schemas = {
-        path: entry["version"]
-        for path, entry in packages.items()
-        if path.endswith("node_modules/@aws-cdk/cloud-assembly-schema")
-    }
-    assert schemas, "no cloud assembly schema in the AgentCore CDK lock"
-    majors = {int(version.split(".")[0]) for version in schemas.values()}
-    assert majors == {AGENTCORE_CLI_SCHEMA_MAJOR}, schemas
+def test_agentcore_app_writes_a_schema_the_pinned_cli_reads():
+    """The CLI's CDK toolkit reads its own schema major and older ones, never a newer one.
+
+    AgentCore CLI 0.31.2 read only schema 54, which held ``aws-cdk-lib`` at 2.273.0.
+    """
+    written = schema_majors(AGENTCORE_APP_LOCK)
+    read = schema_majors(AGENTCORE_CLI_LOCK)
+    assert max(written.values()) <= min(read.values()), {"app": written, "cli": read}
 
 
 def test_ci_takes_versions_from_the_pin_files():

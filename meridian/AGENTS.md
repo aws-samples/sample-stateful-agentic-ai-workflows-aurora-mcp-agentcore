@@ -79,12 +79,18 @@ npm run build
 npm test -- --runInBand
 npm run format:check
 npm audit --audit-level=high
+# in tools/agentcore-cli
+npm ci
+test "$(node_modules/.bin/agentcore --version)" = "$(node -p "require('./package.json').dependencies['@aws/agentcore']")"
+npm audit --audit-level=high
 # in ..
 docker build --tag meridian-ci ./meridian
 docker run --rm --network none --entrypoint python meridian-ci -m awslabs.postgres_mcp_server.server --help
 test "$(docker run --rm --network none --entrypoint python meridian-ci -c 'import platform; print(platform.python_version())')" = "$(cat meridian/.python-version)"
 ```
 
+- The `tools/agentcore-cli` lines run in the AgentCore CDK job, with
+  `AGENTCORE_TELEMETRY_DISABLED=true` so the CLI sends no usage data from CI.
 - The `docker` lines at the end are the `Dockerfile` build job: a network-less MCP server check
   and a check that the image runs the Python in `.python-version`. They run from the Git root.
 - The Runtime contracts job runs once per Runtime with the staged copies, a lock check (a
@@ -140,10 +146,13 @@ scripts, `scripts/sync_*` and `scripts/seed_*` tools, and `agentcore deploy`.
   with a rolled-back dry run before the real apply. With no flag it only lists and prints usage;
   nothing applies without `--only`.
 - The AgentCore CLI is pinned to one release, `AGENTCORE_CLI_VERSION` in
-  `scripts/identity_release/settings.py` (0.31.2, from npm's `v0-latest` tag). The release tools run
-  it as `npx -y @aws/agentcore@0.31.2` and refuse to plan or deploy when `--version` reports anything
-  else; a global install must be `npm install -g @aws/agentcore@0.31.2`. Never run the unscoped
-  `npx agentcore`, and never a `-preview`, `rc` or 1.x build: 1.0 changes the project format.
+  `scripts/identity_release/settings.py` (1.7.0, from npm's `latest` tag), installed from the
+  lockfile in `tools/agentcore-cli` (`npm ci` there). The release tools run that copy and refuse to
+  plan or deploy when `--version` reports anything else, or while the CLI's dependency management
+  is on (`agentcore config disableDependencyManagement true`). Never run the unscoped
+  `npx agentcore`, a global install, or a `-preview`, `rc` or `alpha` build. Never run
+  `agentcore deploy` bare: CLI 1.x does not write the resource IDs the render reads, so
+  `release_identity.py deploy` writes them after each deploy (`record` rebuilds them).
 - Never run release or publish tools "to check". `check` subcommands that only read still call AWS.
 
 Secrets and identifiers. Never print, log, paste into a doc or commit credentials, tokens, secret

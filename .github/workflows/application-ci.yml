@@ -117,13 +117,17 @@ jobs:
     defaults:
       run:
         working-directory: meridian/meridian_agentcore/agentcore/cdk
+    env:
+      AGENTCORE_TELEMETRY_DISABLED: 'true'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: meridian/.nvmrc
           cache: npm
-          cache-dependency-path: meridian/meridian_agentcore/agentcore/cdk/package-lock.json
+          cache-dependency-path: |
+            meridian/meridian_agentcore/agentcore/cdk/package-lock.json
+            meridian/tools/agentcore-cli/package-lock.json
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version-file: meridian/.python-version
@@ -134,8 +138,19 @@ jobs:
       - run: npm run build
       - run: npm test -- --runInBand
       - run: npm run format:check
-      # Fails on any high or critical finding except one documented exception; see the script.
       - run: npm audit --audit-level=high
+      # The release tools run this copy of the AgentCore CLI, installed from its lockfile.
+      - name: Install the pinned AgentCore CLI
+        working-directory: meridian/tools/agentcore-cli
+        run: npm ci
+      - name: The AgentCore CLI reports the pinned release
+        working-directory: meridian/tools/agentcore-cli
+        run: >-
+          test "$(node_modules/.bin/agentcore --version)" =
+          "$(node -p "require('./package.json').dependencies['@aws/agentcore']")"
+      - name: Audit the AgentCore CLI
+        working-directory: meridian/tools/agentcore-cli
+        run: npm audit --audit-level=high
 
   web-infra:
     runs-on: ubuntu-24.04
@@ -152,5 +167,4 @@ jobs:
           cache-dependency-path: meridian/infra/package-lock.json
       - run: npm ci
       - run: npm test
-      # Fails on any high or critical finding except one documented exception; see the script.
       - run: npm audit --audit-level=high

@@ -416,7 +416,7 @@ class SnapWorld:
             self.role_policies = {name: deepcopy(policy) for name in rs.RUNTIME_IDS}
 
     def deploy_iam_render(self) -> None:
-        """What `agentcore deploy -y` of the IAM render does to the parts the API cannot reach."""
+        """What `agentcore deploy` of the IAM render does to the parts the API cannot reach."""
         self.template = {"Resources": {"Role": {"Type": "AWS::IAM::Role", "Tight": False}}}
         self.policies.pop(rs.BINDING_POLICY, None)
         self.role_policies = {name: invoke_gateway_policy() for name in rs.RUNTIME_IDS}

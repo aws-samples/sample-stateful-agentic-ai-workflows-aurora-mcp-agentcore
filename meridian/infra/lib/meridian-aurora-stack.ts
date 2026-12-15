@@ -1,5 +1,5 @@
 import {
-  CfnOutput, RemovalPolicy, Stack, type StackProps,
+  CfnOutput, RemovalPolicy, Stack, type StackProps, Validations,
   aws_ec2 as ec2, aws_rds as rds,
 } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
@@ -74,7 +74,12 @@ export class MeridianAuroraStack extends Stack {
       publiclyAccessible: false, autoMinorVersionUpgrade: false,
       availabilityZone: props.readerAvailabilityZone, promotionTier: 1,
     });
-    reader.addDependency(writer);
+    reader.addResourceDependency(writer);
+    Validations.of(reader).acknowledge({
+      id: 'CloudFormation-Validate::W3010',
+      reason: 'The reader zone is chosen at deploy time to differ from the writer zone; see ' +
+        'readerAvailabilityZone.',
+    });
     reader.applyRemovalPolicy(RemovalPolicy.DESTROY);
     subnetGroup.applyRemovalPolicy(RemovalPolicy.RETAIN);
     securityGroup.applyRemovalPolicy(RemovalPolicy.RETAIN);

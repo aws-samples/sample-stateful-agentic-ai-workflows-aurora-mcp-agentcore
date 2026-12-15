@@ -69,6 +69,19 @@ def test_matching_service_has_no_findings() -> None:
     assert check.compare(PROPERTIES, LIVE) == []
 
 
+@pytest.mark.parametrize("template, live", [
+    (None, {"ObservabilityEnabled": False}),
+    ({"ObservabilityEnabled": False}, None),
+])
+def test_observability_off_matches_in_either_form(template, live) -> None:
+    properties, service = copy.deepcopy(PROPERTIES), copy.deepcopy(LIVE)
+    if template is not None:
+        properties["ObservabilityConfiguration"] = template
+    if live is not None:
+        service["ObservabilityConfiguration"] = live
+    assert check.compare(properties, service) == []
+
+
 @pytest.mark.parametrize("mutate, field", [
     (lambda s: s["InstanceConfiguration"].update(Memory="4096"), "InstanceConfiguration.Memory"),
     (lambda s: s["SourceConfiguration"]["ImageRepository"]["ImageConfiguration"][

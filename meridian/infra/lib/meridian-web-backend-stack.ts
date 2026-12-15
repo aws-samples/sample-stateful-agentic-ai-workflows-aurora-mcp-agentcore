@@ -1,5 +1,12 @@
 import * as path from 'node:path';
-import { CfnOutput, IgnoreMode, Stack, type StackProps, aws_ecr_assets as ecrAssets } from 'aws-cdk-lib';
+import {
+  CfnOutput,
+  IgnoreMode,
+  Stack,
+  type StackProps,
+  Validations,
+  aws_ecr_assets as ecrAssets,
+} from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 
 // Compiled to infra/dist/lib, so three levels up is meridian/.
@@ -42,5 +49,10 @@ export class MeridianWebBackendStack extends Stack {
 
     new CfnOutput(this, 'ImageUri', { value: image.imageUri });
     new CfnOutput(this, 'ServiceEnvironment', { value: JSON.stringify(props.environment) });
+    Validations.of(this).acknowledge({
+      id: 'CloudFormation-Validate::F0001',
+      reason: 'The stack only publishes the image asset and outputs; a CDK CLI synth adds the ' +
+        'CDKMetadata resource, and only an App built outside the CLI (the tests) has none.',
+    });
   }
 }

@@ -43,11 +43,15 @@ Placeholder sources:
     {{GATEWAY_ID}}          --gateway-id, else agentcore/.cli/deployed-state.json
     {{POLICY_ENGINE_ID}}    --policy-engine-id, else the same deployed state
 
+AgentCore CLI 1.x does not write resource ids into that state file; ``release_identity.py deploy``
+writes them from the stack's outputs after each deploy, and ``release_identity.py record``
+rebuilds them on demand (``scripts/identity_release/stack_state.py``).
+
 Environment variables take precedence over ``meridian/.env``.
 
 The Cedar policies name the deployed gateway, so a first deployment cannot
-include them, and the holds target's Lambda has a fixed physical name that a
-replaced Gateway still holds until the stack deletes it. The render is therefore
+include them, and the holds target's Lambda has a fixed physical name (see
+scripts/identity_release/stages.py for why it waits for its own stage). The render is therefore
 state-driven and builds the Gateway in four stages, read from the CLI's deployed
 state for the mode's own Gateway (scripts/identity_release/stages.py):
 
@@ -105,7 +109,8 @@ TARGETS_OUTPUT = "aws-targets.json"
 DEPLOYED_STATE = Path(".cli") / "deployed-state.json"
 
 ASSUMED_DEPLOYED = "assumed-by-flag"
-STATE_REMEDY = "re-run agentcore deploy, or pass --gateway-id and --policy-engine-id"
+STATE_REMEDY = ("run python scripts/release_identity.py record to rebuild it from the stack, or "
+                "pass --gateway-id and --policy-engine-id")
 JSON_TYPES = {
     dict: "an object",
     list: "an array",
@@ -340,7 +345,7 @@ def deployed_ids(state_path: Path, target: str, gateway: str) -> stages.Deployed
         state = json.loads(state_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise ConfigError(
-            f"{state_path} is not valid JSON ({exc}); re-run agentcore deploy"
+            f"{state_path} is not valid JSON ({exc}); {STATE_REMEDY}"
         ) from exc
     resources = ("targets", target, "resources")
     return stages.DeployedIds(

@@ -79,10 +79,10 @@ def test_the_rollback_section_rebuilds_the_gateway_in_stages_and_never_writes_a_
 
 def test_every_release_document_says_the_jwt_gateway_is_a_new_resource():
     assert "meridian-aurora-jwt" in flat(RUNBOOK)
-    assert "never run `agentcore deploy` bare in `jwt` mode" in flat(RUNBOOK).lower()
-    assert "Never run `agentcore deploy` bare in `jwt` mode" in flat(README)
+    assert "never run `agentcore deploy` bare, in either mode" in flat(RUNBOOK).lower()
+    assert "Never run `agentcore deploy` bare, in either mode" in flat(README)
     assert "release_identity.py deploy" in RUNBOOK and "#the-window-order" in RUNBOOK
-    assert "then runs `npx -y @aws/agentcore@0.31.2 deploy -y`" in README
+    assert "then runs `agentcore deploy --skip-bootstrap`" in README
     assert "cannot change an authorizer type" in flat(README)
     assert "four staged deploys" in flat(AGENTCORE_README)
     assert "construct id" in flat(LEARNINGS) and "four deploys" in flat(LEARNINGS)

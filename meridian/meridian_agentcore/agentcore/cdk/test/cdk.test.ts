@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { DeployedStateSchema, transformAgentCoreJson } from '@aws/agentcore-cdk';
 import { AgentCoreStack } from '../lib/cdk-stack';
 
 // Stand-in values for the placeholders scripts/render_agentcore_config.py fills.
@@ -30,8 +31,8 @@ const TEST_VALUES: Record<string, string> = {
   MERIDIAN_DEFAULT_BUDGET_CEILING_CENTS: '400000',
 };
 const PROJECT_ROOT = resolve(__dirname, '../../..');
-const originalInitCwd = process.env.INIT_CWD;
-let testProjectRoot: string;
+const STACK_NAME = 'AgentCore-meridianv2-default';
+const TARGET = { name: 'default', account: TEST_VALUES.AWS_ACCOUNT_ID, region: TEST_VALUES.AWS_REGION };
 
 // Each spec uses a different temporary project, with the same read-only Runtime sources.
 // Keep the real packager and CDK asset staging. Reuse the zip only within this Jest suite.
@@ -82,26 +83,8 @@ function renderTemplate(): Record<string, any> {
   return spec;
 }
 
-// The constructs locate the project through agentcore/agentcore.json, which is rendered
-// per account and gitignored. Synthesize from a temporary project that links to the real
-// application and gateway code, so the test never writes into the source tree.
-beforeAll(() => {
-  testProjectRoot = mkdtempSync(join(tmpdir(), 'meridian-agentcore-'));
-  mkdirSync(join(testProjectRoot, 'agentcore'));
-  writeFileSync(join(testProjectRoot, 'agentcore', 'agentcore.json'), JSON.stringify(renderTemplate()));
-  symlinkSync(join(PROJECT_ROOT, 'app'), join(testProjectRoot, 'app'));
-  symlinkSync(
-    join(PROJECT_ROOT, 'agentcore', 'gateway_targets'),
-    join(testProjectRoot, 'agentcore', 'gateway_targets')
-  );
-  process.env.INIT_CWD = testProjectRoot;
-});
-
 afterAll(() => {
   runtimePackaging.mockRestore();
-  if (originalInitCwd === undefined) delete process.env.INIT_CWD;
-  else process.env.INIT_CWD = originalInitCwd;
-  rmSync(testProjectRoot, { recursive: true, force: true });
 });
 
 // The AgentCore CDK library leaves each Runtime's code zip in the OS temp folder on every synth.
@@ -112,15 +95,7 @@ test('synthesis writes temporary files only to the test run folder that teardown
 
 test('AgentCoreStack synthesizes the Meridian specification template', () => {
   const spec = renderTemplate();
-  const app = new cdk.App();
-  const stack = new AgentCoreStack(app, 'TestStack', {
-    spec: spec as never,
-    mcpSpec: spec as never,
-  });
-  const template = Template.fromStack(stack);
-  template.hasOutput('StackNameOutput', {
-    Description: 'Name of the CloudFormation Stack',
-  });
+  const template = Template.fromJSON(synthesize('iam', spec));
   expect(spec.runtimes.map((r: { name: string }) => r.name)).toEqual(['MeridianConcierge', 'MeridianWorkflow']);
   // The Runtimes run the Python the rest of the repository runs: the Lambdas, the backend image and CI.
   expect(spec.runtimes.map((r: { runtimeVersion: string }) => r.runtimeVersion)).toEqual([
@@ -186,7 +161,11 @@ test('IAM and JWT synthesis package each unchanged Runtime only once', () => {
 
 const synthesized = new Map<string, Record<string, any>>();
 
-// Synthesize a spec once per key, from a temporary project like the one the first test builds.
+// Synthesize a spec once per key. agentcore/agentcore.json is rendered per account and gitignored,
+// and the construct stages each Runtime build under <project>/agentcore/.cache, so every synthesis
+// uses a temporary project that links to the real application and gateway code and never writes
+// into the source tree. With an environment the stack is the deployed one, named for the default
+// target; without one it is environment-agnostic.
 function synthesize(key: string, spec: Spec, env?: cdk.Environment): Record<string, any> {
   const cached = synthesized.get(key);
   if (cached) return cached;
@@ -195,18 +174,15 @@ function synthesize(key: string, spec: Spec, env?: cdk.Environment): Record<stri
   writeFileSync(join(projectRoot, 'agentcore', 'agentcore.json'), JSON.stringify(spec));
   symlinkSync(join(PROJECT_ROOT, 'app'), join(projectRoot, 'app'));
   symlinkSync(join(PROJECT_ROOT, 'agentcore', 'gateway_targets'), join(projectRoot, 'agentcore', 'gateway_targets'));
-  process.env.INIT_CWD = projectRoot;
   try {
-    const stack = new AgentCoreStack(new cdk.App(), `Stack${key}`, {
-      spec: spec as never,
-      mcpSpec: spec as never,
+    const stack = new AgentCoreStack(new cdk.App(), env ? STACK_NAME : `Stack${key}`, {
       env,
+      application: transformAgentCoreJson(spec, { projectRoot, target: env ? TARGET : undefined }),
     });
     const json = Template.fromStack(stack).toJSON();
     synthesized.set(key, json);
     return json;
   } finally {
-    process.env.INIT_CWD = testProjectRoot;
     rmSync(projectRoot, { recursive: true, force: true });
   }
 }
@@ -285,19 +261,17 @@ test('the IAM Gateway is granted InvokeGateway and the token Gateway replaces it
   expect(jwtIds[0]).not.toBe(iamIds[0]);
 });
 
-test('the holds Lambda has the same physical name under either Gateway, so the new Gateway is built in stages', () => {
-  const names = ['iam', 'jwt'].map(key => {
-    const template = synthesize(key, key === 'iam' ? renderTemplate() : jwtSpec());
-    return ofType(template, 'AWS::Lambda::Function').map(f => f.Properties.FunctionName);
-  });
+// The library builds a Lambda target's function at the application level, keyed by the target
+// name, so switching Gateways updates one function in place instead of creating a second one
+// under the same physical name.
+test('the holds Lambda keeps one logical id and physical name under either Gateway', () => {
+  const iam = synthesize('iam', renderTemplate());
+  const jwt = synthesize('jwt', jwtSpec());
 
-  expect(names[0]).toEqual([HOLDS_FUNCTION]);
-  expect(names[1]).toEqual([HOLDS_FUNCTION]);
-  // Both templates would create it in one update (the new Gateway's before the old one's deletion
-  // at cleanup), and a function name must be unique.
-  const iamLambda = idsOfType(synthesize('iam', renderTemplate()), 'AWS::Lambda::Function');
-  const jwtLambda = idsOfType(synthesize('jwt', jwtSpec()), 'AWS::Lambda::Function');
-  expect(jwtLambda[0]).not.toBe(iamLambda[0]);
+  for (const template of [iam, jwt]) {
+    expect(ofType(template, 'AWS::Lambda::Function').map(f => f.Properties.FunctionName)).toEqual([HOLDS_FUNCTION]);
+  }
+  expect(idsOfType(jwt, 'AWS::Lambda::Function')).toEqual(idsOfType(iam, 'AWS::Lambda::Function'));
 });
 
 test('the stack cannot hold the IAM Gateway and the token Gateway at once', () => {
@@ -464,4 +438,57 @@ test('the sample deploys no online evaluation and keeps every Runtime on platfor
   expect(ofType(template, 'AWS::BedrockAgentCore::OnlineEvaluationConfig')).toHaveLength(0);
   const runtimes = ofType(template, 'AWS::BedrockAgentCore::Runtime');
   expect(runtimes.map(runtime => runtime.Properties.PlatformVersion)).toEqual(['V1', 'V1']);
+});
+
+// "migratedFrom": "v1" keeps the physical names CLI 0.x created. A new name on a Runtime, the memory,
+// the engine, a policy or the holds Lambda would make CloudFormation replace a named resource,
+// which it cannot do in place.
+test('every named resource keeps the physical name the deployed stack has', () => {
+  const template = synthesize('names', jwtSpec(), ENV);
+  const names = (type: string, field: string) => ofType(template, type).map(r => r.Properties[field]);
+
+  expect(names('AWS::BedrockAgentCore::Runtime', 'AgentRuntimeName')).toEqual([
+    'meridianv2_MeridianConcierge',
+    'meridianv2_MeridianWorkflow',
+  ]);
+  expect(names('AWS::BedrockAgentCore::Memory', 'Name')).toEqual(['meridianv2_meridian_session']);
+  expect(names('AWS::BedrockAgentCore::Gateway', 'Name')).toEqual(['meridianv2-meridian-aurora-jwt']);
+  expect(names('AWS::BedrockAgentCore::GatewayTarget', 'Name')).toEqual(['MeridianCatalog', 'MeridianHolds']);
+  expect(names('AWS::BedrockAgentCore::PolicyEngine', 'Name')).toEqual(['meridianv2_MeridianGovernance']);
+  expect(names('AWS::BedrockAgentCore::Policy', 'Name').sort()).toEqual([
+    'meridian_booking_governance',
+    'meridian_hold_governance',
+    'meridian_read_tools',
+    'meridian_release_governance',
+    'meridian_traveler_binding',
+  ]);
+  expect(names('AWS::Lambda::Function', 'FunctionName')).toEqual([HOLDS_FUNCTION]);
+});
+
+// scripts/identity_release/stack_state.py rebuilds the CLI 0.x ids in the CLI's deployed state from
+// these exports, because CLI 1.x keeps only the stack ARN there. tests/test_release_stack_state.py
+// checks that it looks up exactly the names in the same fixture.
+test('the deployed stack exports every id the release tool records', () => {
+  const template = synthesize('names', jwtSpec(), ENV);
+  const exported = Object.values(template.Outputs ?? {}).map(o => (o as { Export: { Name: string } }).Export.Name);
+  const recorded: string[] = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'stack-exports.json'), 'utf8'));
+  expect(recorded.length).toBeGreaterThan(0);
+  expect(exported).toEqual(expect.arrayContaining(recorded.map(name => `${STACK_NAME}-${name}`)));
+});
+
+// tests/test_release_stack_state.py writes this fixture: the state the release tool records for a
+// complete stack. Every agentcore build validates the CLI's state file with this schema before it
+// synthesizes, so a field the release tool leaves out would fail the next stage's plan.
+test('the state the release tool records passes the schema every synth applies', () => {
+  const recorded: unknown = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'recorded-state.json'), 'utf8'));
+  expect(DeployedStateSchema.safeParse(recorded).error?.issues ?? []).toEqual([]);
+});
+
+test('the Concierge Runtime keeps the session lifecycle the deployed Runtime has', () => {
+  const template = synthesize('names', jwtSpec(), ENV);
+  const lifecycles = ofType(template, 'AWS::BedrockAgentCore::Runtime').map(r => r.Properties.LifecycleConfiguration);
+  expect(lifecycles).toEqual([
+    { IdleRuntimeSessionTimeout: 900, MaxLifetime: 28800 },
+    { IdleRuntimeSessionTimeout: 900, MaxLifetime: 3600 },
+  ]);
 });

@@ -1,7 +1,7 @@
 """An IAM Runtime reaches the Gateway only while its role may call InvokeGateway.
 
 The jwt deploy removes that statement from both Runtime roles and the UpdateAgentRuntime rollback
-does not put it back. Only an IAM render deployed with `agentcore deploy -y` does, so `check`,
+does not put it back. Only an IAM render deployed with `agentcore deploy` does, so `check`,
 the snapshot and the rollback all read the roles.
 """
 
@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from scripts import release_identity
-from scripts.identity_release import restore_hops, runtime_roles
+from scripts.identity_release import restore_hops, runtime_roles, settings
 from tests import release_support as rs
 from tests import snapshot_support as ss
 from tests.aws_recorders import Recorder
@@ -52,7 +52,7 @@ def test_a_role_without_the_grant_is_a_finding_per_runtime(statement):
 
     assert [line.split(":")[0] for line in found] == [
         "Runtime MeridianConcierge", "Runtime MeridianWorkflow"]
-    assert all("InvokeGateway" in line and "agentcore deploy -y" in line for line in found)
+    assert all("InvokeGateway" in line and "agentcore deploy" in line for line in found)
 
 
 def test_an_explicit_deny_of_invoke_gateway_on_this_gateway_is_a_finding():
@@ -185,7 +185,7 @@ def test_after_the_jwt_deploy_the_rollback_reports_the_missing_grant_and_the_exa
     assert "Runtime MeridianConcierge: its role cannot call bedrock-agentcore:InvokeGateway" in text
     assert "Runtime MeridianWorkflow: its role cannot call" in text
     assert "MERIDIAN_AGENTCORE_AUTH=iam python scripts/render_agentcore_config.py" in text
-    assert "npx -y @aws/agentcore@0.31.2 deploy -y" in text
+    assert f"{settings.AGENTCORE_CLI[0]} deploy --skip-bootstrap" in text
     assert "release_identity.py deploy --to iam --apply" in text
     assert "only after the gateway step above" not in text
     assert "check --expect iam --service-arn" in text
@@ -241,5 +241,5 @@ def test_a_dry_run_prints_the_same_steps_and_changes_nothing(tmp_path):
     outcome, said = go(world, saved, apply=False)
 
     assert world.writes() == []
-    assert any("agentcore deploy -y" in line for line in said)
+    assert any("agentcore deploy" in line for line in said)
     assert outcome.code == 0

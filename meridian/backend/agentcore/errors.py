@@ -21,10 +21,10 @@ class AgentCoreNotConfiguredError(RuntimeError):
     def __str__(self) -> str:
         items = "\n  - ".join(self.missing)
         return (
-            "AgentCore platform is not fully configured. Deploy with the CLI:\n"
-            "  npm install -g @aws/agentcore@0.31.2\n"
-            "  cd meridian/meridian_agentcore && agentcore deploy -y\n"
-            "  cd .. && python scripts/sync_agentcore_env.py --write\n\n"
+            "AgentCore platform is not fully configured. Deploy it with the pinned CLI\n"
+            "(@aws/agentcore@1.7.0, npm ci in meridian/tools/agentcore-cli), following\n"
+            "meridian/docs/AGENTCORE_DEPLOY_RUNBOOK.md, then:\n"
+            "  cd meridian && python scripts/sync_agentcore_env.py --write\n\n"
             f"Missing:\n  - {items}\n"
             f"Config sources: {', '.join(self.sources) or 'none'}\n"
             f"Project dir: {self.project_dir}"

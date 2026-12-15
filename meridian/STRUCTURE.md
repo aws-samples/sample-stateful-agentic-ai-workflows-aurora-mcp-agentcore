@@ -104,6 +104,7 @@ uses the governed Gateway path.
 | Path | Role |
 | --- | --- |
 | `meridian_agentcore/` | AgentCore CLI project: runtime code, gateway Lambda targets, configuration templates, CDK app |
+| `tools/agentcore-cli/` | The pinned AgentCore CLI (`@aws/agentcore`), installed with `npm ci` from its lockfile; the release tools run this copy |
 | `infra/bin/meridian-aurora.ts` | CDK app for an encrypted Aurora PostgreSQL cluster with the Data API |
 | `infra/bin/meridian-audit-export.ts`, `infra/functions/audit_export/` | CDK app and Lambda for the tamper-evident audit export: an Object Lock bucket, the exporter on a five-minute schedule and its alarms |
 | `infra/bin/meridian-web.ts` | CDK app for the hosted web app: S3 and CloudFront site, App Runner image and roles, and with `-c backendHost=express` the Amazon ECS Express Mode backend (`infra/lib/meridian-web-app.ts` defines the stacks) |
@@ -117,7 +118,7 @@ uses the governed Gateway path.
 | `scripts/travel_catalog.py`, `scripts/seed_data.py` | Seed data, and the loader that embeds it and grants the current workload access to Jordan |
 | `scripts/bind_current_identity.py` | Grant the current IAM identity access to Jordan on an existing database |
 | `scripts/render_agentcore_config.py` | Render the AgentCore configuration templates for your account and deployed IDs |
-| `scripts/sync_agentcore_env.py` | Copy deployed AgentCore IDs from the CLI state into `.env` |
+| `scripts/sync_agentcore_env.py` | Read the deployed AgentCore IDs from the stack's outputs (rebuilding the CLI state file) and copy them into `.env` |
 | `scripts/publish_gateway_parameters.py` | Publish the Aurora settings the holds Lambda reads from SSM |
 | `scripts/bind_gateway_workload.py`, `scripts/bind_web_backend_role.py` | Grant the holds Lambda role (Jordan Morgan only) and the App Runner instance role (`--traveler`, `--apply`) access to a seeded traveler |
 | `scripts/verify_agentcore.py`, `scripts/smoke_gateway_tools.py`, `scripts/smoke_production_turn.py` | Check the deployed platform, the gateway tools and the governed hold path end to end |
@@ -130,7 +131,7 @@ uses the governed Gateway path.
 | `scripts/verify_audit_export.py` | Read-only check of the audit export's hash chain, and optionally of Aurora's rows against it |
 | `scripts/provision_service_logins.py` | Create or rotate the `meridian_backend`, `meridian_gateway`, `meridian_identity`, `meridian_catalog` and `meridian_audit_export` logins, their secrets and managed policies |
 | `scripts/seed_cognito_users.py`, `scripts/sync_cognito_env.py`, `scripts/cognito_tokens.py` | Create the two sign-in users and their traveler bindings, copy the identity stack outputs into `.env`, and mint real tokens for tests |
-| `scripts/release_identity.py`, `scripts/identity_release/` | Operate the coordinated identity release: read every hop back (`check`), deploy the Gateway stages, attach the interceptor, move the Lambdas, save a snapshot and roll back; dry run unless given `--apply --i-understand-this-changes-aws` |
+| `scripts/release_identity.py`, `scripts/identity_release/` | Operate the coordinated identity release: read every hop back (`check`), deploy the Gateway stages, record the stack's IDs in the CLI state (`record`), attach the interceptor, move the Lambdas, save a snapshot and roll back; dry run unless given `--apply --i-understand-this-changes-aws` |
 | `scripts/prove_backend_login.py` | Run the real backend on this machine as the `meridian_backend` login and drive it through the phase paths before the cutover |
 | `scripts/identity_proof.py`, `scripts/identity_probes/` | Sign in as Jordan and the decoy and send the 19 probes that show the decoy is refused at the backend, the Runtimes, the Gateway and Aurora |
 | `scripts/identity_capture/` | Capture screenshots of the signed-in app, with tokens held in memory and passed through a pipe |

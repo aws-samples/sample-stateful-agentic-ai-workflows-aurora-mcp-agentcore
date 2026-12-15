@@ -189,7 +189,7 @@ def test_apply_exits_one_and_prints_the_manual_commands_for_what_the_api_cannot_
     assert run(["rollback", "--apply", FLAG], world, tmp_path) == 1
 
     out = capsys.readouterr().out
-    assert "roles stack" in out and "publish.py" in out and "agentcore deploy -y" in out
+    assert "roles stack" in out and "publish.py" in out and "agentcore deploy" in out
     assert f"Run python scripts/release_identity.py rollback --snapshot {SAVED(tmp_path)}" in out
     assert rs.ACCOUNT not in out
 

@@ -1,4 +1,4 @@
-"""The plan gate reads the CDK text diff of `agentcore deploy --diff --json` for each stage.
+"""The plan gate reads the CDK text diff of the next deploy (`cdk diff` of `agentcore build`).
 
 The format is read from the installed CLI's source, which prints the formatted diff (lines like
 ``[+] AWS::BedrockAgentCore::Gateway <path> <logical id>`` with ``├─ [~] Property`` children),
@@ -8,17 +8,18 @@ change lines at all is a finding that shows the tail of the output.
 
 from __future__ import annotations
 
+import collections
 import hashlib
 import re
 from pathlib import Path
 
 import pytest
 
-from scripts.identity_release import deploy_diff, stages
+from scripts.identity_release import deploy_diff, deploy_order, stages
 from tests import release_plan_fixtures as fx
 from tests import release_support as rs
 
-ARGV = ("npx", "-y", "@aws/agentcore@0.31.2", "deploy", "--diff", "--json")
+ARGV = deploy_order.DIFF_ARGV
 ESC = "\x1b"
 STATUS = '{"success":true,"targetName":"default","stackName":"AgentCore-meridianv2-default"}'
 GATEWAY = "AWS::BedrockAgentCore::Gateway"
@@ -184,8 +185,10 @@ def test_the_first_stage_removes_only_this_projects_engine_and_rules():
 def test_the_replaced_gateways_own_constructs_and_the_engine_are_not_findings():
     removed = [c for c in deploy_diff.parse(REPLACEMENT) if c.kind == "-"]
 
-    assert len(removed) == 14  # gateway, role, policy, 2 targets, holds role, policy, function,
-    assert findings(REPLACEMENT) == []  # log group, engine and four rules
+    # gateway, role, role policy, engine access policy, 2 targets, the holds Lambda's role,
+    # policy, function and log group, the engine and four rules
+    assert len(removed) == 15
+    assert findings(REPLACEMENT) == []
 
 
 def test_no_change_lines_fail_closed_and_show_the_tail():
@@ -353,13 +356,17 @@ OTHER_REMOVALS = [
     fx.line("-", TARGET, fx.JWT_GATEWAY, "TargetSemanticTripSearchLambdaV2"),
     fx.line("-", TARGET, fx.JWT_GATEWAY, "TargetOldSemanticTripSearchLambda"),
     fx.line("-", "AWS::Lambda::Function", fx.JWT_GATEWAY, "LambdaMeridianHolds/Function"),
+    fx.line("-", "AWS::Lambda::Function", fx.HOLDS_LAMBDA, "Function"),
+    fx.line("-", "AWS::Logs::LogGroup", fx.HOLDS_LAMBDA, "Function/LogGroup"),
+    fx.line("-", "AWS::Lambda::Function", ("Application/LambdaToolTargetMeridianHoldsV2",
+                                           "ApplicationLambdaToolTargetMeridianHoldsV2"), "Function"),
     fx.line("-", "AWS::Lambda::Function", fx.JWT_GATEWAY, "TargetSemanticTripSearchLambda"),
     fx.line("-", "AWS::BedrockAgentCore::Policy", fx.ENGINE, "Policymeridian_read_tools"),
     fx.line("-", "AWS::BedrockAgentCore::PolicyEngine", fx.ENGINE),
     fx.line("-", GATEWAY, fx.JWT_GATEWAY),
     fx.line("-", "AWS::BedrockAgentCore::Runtime", (
-        "Application/AgentMeridianConcierge/Runtime",
-        "ApplicationAgentMeridianConciergeRuntime")),
+        "Application/RuntimeMeridianConcierge/Runtime/Resource",
+        "ApplicationRuntimeMeridianConciergeRuntime")),
 ]
 STAGE_PLANS = {
     stages.GATEWAY: lambda: fx.first_stage(old=None),
@@ -386,6 +393,16 @@ def test_the_retired_target_may_not_go_in_an_earlier_stage(stage):
     found = findings(output, stage=stage, replacing=False)
 
     assert any("the plan deletes" in line for line in found)
+
+
+def test_a_first_stage_that_replaces_nothing_may_not_remove_the_holds_lambda():
+    removed = fx.first_stage(old=None) + "\n" + fx.line(
+        "-", "AWS::Lambda::Function", fx.HOLDS_LAMBDA, "Function")
+
+    found = findings(removed, replacing=False)
+
+    assert any("LambdaToolTargetMeridianHolds" in line and "the plan deletes" in line
+               for line in found)
 
 
 def test_the_first_stage_still_removes_only_the_replaced_gateways_constructs():
@@ -477,8 +494,8 @@ def test_retiring_the_target_with_a_separator_lookalike_runtime_is_refused(name)
 
 
 def test_retiring_the_target_with_a_nested_concierge_path_is_refused():
-    nested = fx.CONCIERGE.replace("/AgentMeridianConcierge/Runtime ",
-                                  "/AgentMeridianConcierge/Role ")
+    nested = fx.CONCIERGE.replace("/RuntimeMeridianConcierge/Runtime/Resource ",
+                                  "/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole ")
     found = complete(RULE_UPDATED, SEMANTIC_REMOVED, nested)
 
     assert any("retired" in line and "Concierge Runtime" in line for line in found)
@@ -722,7 +739,18 @@ def test_the_refusal_names_the_rule_and_says_what_stopped_it():
 
 # ------------------------------------------- the live Release 2 plans, unchanged by the allowance
 
-REAL_PLANS = {name: (REAL_DIR / f"{name}_diff.txt").read_text()
+def as_cli_1x_paths(plan: str) -> str:
+    """A CLI 0.31.2 plan with each Runtime's path written as ``@aws/agentcore-cdk`` 1.x builds it.
+
+    The real plans were printed before the move to CLI 1.x. Their line format is the CDK diff's
+    and unchanged; only the Runtime construct moved (``Application/AgentX/Runtime`` became
+    ``Application/RuntimeX/Runtime/Resource``), and that path is the one rule that reads it.
+    """
+    return re.sub(r"Application/Agent(Meridian\w+)/Runtime(?=\s)",
+                  r"Application/Runtime\1/Runtime/Resource", plan)
+
+
+REAL_PLANS = {name: as_cli_1x_paths((REAL_DIR / f"{name}_diff.txt").read_text())
               for name in ("deploy_a", "deploy_b")}
 
 
@@ -768,7 +796,8 @@ def fixture_texts():
 
 
 def test_the_saved_plans_exist():
-    assert [path.name for path in FIXTURE_FILES] == ["deploy_a_diff.txt", "deploy_b_diff.txt"]
+    assert [path.name for path in FIXTURE_FILES] == [
+        "deploy_a_diff.txt", "deploy_b_diff.txt", "migrate_cli_1x_diff.txt"]
 
 
 def test_only_the_documented_fake_account_ids_appear():
@@ -832,3 +861,90 @@ def test_another_evaluation_or_role_removal_is_still_refused_at_the_complete_sta
     found = findings(plan(EVAL_REMOVED, other), stage=stages.COMPLETE, replacing=False)
 
     assert any("ToolChoiceV2" in line and "the plan deletes" in line for line in found)
+
+
+# ------------------------------------------ the move to AgentCore CLI 1.x (15 Dec 2026)
+
+
+def cli_1x_move(mode: str = "jwt", *, successor: bool = True) -> list[str]:
+    """What the first 1.x deploy of a stack 0.x built does to the Gateway role's policies."""
+    construct = deploy_diff.construct_id(mode)
+    blocks = [f"[+] AWS::IAM::Policy Application/{construct}/PolicyEngineAccess "
+              f"Application{construct}PolicyEngineAccess306AED89",
+              f"[-] AWS::IAM::Policy Mcp/{construct}/Role/DefaultPolicy "
+              f"Mcp{construct}RoleDefaultPolicy0319B3CF destroy"]
+    if successor:
+        blocks.append(f"[+] AWS::IAM::Policy Application/{construct}/Resource/ServiceRole/"
+                      f"DefaultPolicy Application{construct}ServiceRoleDefaultPolicy0524F6A4")
+    return blocks
+
+
+@pytest.mark.parametrize("mode", ["iam", "jwt"])
+def test_the_complete_stage_may_move_the_gateway_role_policy_to_the_cli_1x_construct(mode):
+    output = fx.plan(fx.CONCIERGE, *cli_1x_move(mode))
+
+    assert findings(output, stage=stages.COMPLETE, mode=mode, replacing=False) == []
+
+
+def test_the_0x_gateway_role_policy_may_not_go_without_its_1x_successor():
+    output = fx.plan(fx.CONCIERGE, *cli_1x_move(successor=False))
+
+    found = findings(output, stage=stages.COMPLETE, replacing=False)
+
+    assert any("Mcp/GatewayMeridianAuroraJwt/Role/DefaultPolicy" in line
+               and "the plan deletes" in line for line in found)
+
+
+def test_only_the_modes_own_0x_gateway_role_policy_may_go():
+    output = fx.plan(fx.CONCIERGE, *cli_1x_move("jwt"))
+
+    found = findings(output, stage=stages.COMPLETE, mode="iam", replacing=False)
+
+    assert any("Mcp/GatewayMeridianAuroraJwt/Role/DefaultPolicy" in line
+               and "the plan deletes" in line for line in found)
+
+
+@pytest.mark.parametrize("stage", [stages.TARGETS, stages.GOVERNANCE])
+def test_the_0x_gateway_role_policy_may_not_go_in_an_earlier_stage(stage):
+    output = STAGE_PLANS[stage]() + "\n" + "\n".join(cli_1x_move())
+
+    found = findings(output, stage=stage, replacing=False)
+
+    assert any("Mcp/GatewayMeridianAuroraJwt/Role/DefaultPolicy" in line
+               and "the plan deletes" in line for line in found)
+
+
+def test_another_0x_resource_may_not_go_with_the_gateway_role_policy():
+    role = ("[-] AWS::IAM::Role Mcp/GatewayMeridianAuroraJwt/Role "
+            "McpGatewayMeridianAuroraJwtRoleF6FE7F00 destroy")
+    output = fx.plan(fx.CONCIERGE, *cli_1x_move(), role)
+
+    found = findings(output, stage=stages.COMPLETE, replacing=False)
+
+    assert len(found) == 1 and "AWS::IAM::Role" in found[0] and "the plan deletes" in found[0]
+
+
+# The plan CLI 1.7.0's tools print for the first 1.x deploy (15 Dec 2026): cdk diff --method
+# template of the jwt complete-stage build against the deployed template with its logical IDs moved
+# as `agentcore migrate` moves them, with identifiers replaced by the fixture fakes.
+# The CDK CLI prints it on stderr, and it carries Output and Metadata lines.
+MIGRATION_PLAN = (REAL_DIR / "migrate_cli_1x_diff.txt").read_text()
+SUCCESSOR = "Application/GatewayMeridianAuroraJwt/Resource/ServiceRole/DefaultPolicy "
+
+
+def test_the_real_cli_1x_migration_plan_passes_the_complete_stage():
+    changes = deploy_diff.parse(MIGRATION_PLAN)
+
+    assert all(c.type.startswith("AWS::") for c in changes)
+    assert collections.Counter(c.kind for c in changes) == {"~": 22, "+": 2, "-": 1}
+    assert findings(MIGRATION_PLAN, stage=stages.COMPLETE, replacing=False) == []
+
+
+def test_the_real_migration_plan_is_refused_without_the_successor_policy():
+    output = "\n".join(line for line in MIGRATION_PLAN.splitlines()
+                       if not (line.startswith("[+]") and SUCCESSOR in line))
+
+    found = findings(output, stage=stages.COMPLETE, replacing=False)
+
+    assert any("Mcp/GatewayMeridianAuroraJwt/Role/DefaultPolicy" in line
+               and "the plan deletes" in line for line in found)

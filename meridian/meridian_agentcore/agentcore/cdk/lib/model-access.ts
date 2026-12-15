@@ -65,7 +65,7 @@ interface ArnScope {
  */
 export function grantModelAccess(app: AgentCoreApplication, spec: AgentCoreProjectSpec): void {
   for (const runtime of spec.runtimes) {
-    const role = app.environments.get(runtime.name)?.runtime.role;
+    const role = app.runtimes.get(runtime.name)?.role;
     if (!(role instanceof iam.Role)) {
       throw new Error(`The ${runtime.name} Runtime's execution role is not created by this stack`);
     }

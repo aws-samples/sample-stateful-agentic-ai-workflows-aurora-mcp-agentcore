@@ -18,8 +18,15 @@ deployment steps. Each note names the code or step it explains.
 - **A Cedar rule is validated against the tools that exist,** so a release that renames a target deploys the new target first and the rules second.
 - **Cedar sees arguments, not rows.** `loyalty_balance` is bound to the token's traveler by the argument, and the holds Lambda checks the grant and reads under RLS.
 - **`agentcore deploy` of an existing Gateway cannot change its authorizer type.**
-- **Run the pinned CLI, never the unscoped `npx agentcore`.** Unscoped `npx` can resolve an older cached CLI whose bundled CDK toolkit cannot read the cloud assembly schema the project's `aws-cdk-lib` emits. `npx -y @aws/agentcore@0.31.2`, which the release tools run, always resolves the pinned release.
-- **Every synth leaves the Runtimes' code zips in the OS temp folder.** `@aws/agentcore-cdk` (`PythonBundledCodeZipAsset`, the same in 0.1.0-alpha.47 and 1.0.0) writes `<AgentName>-<uuid>.zip` there and never deletes it, about 80 MB for Meridian's two Runtimes and the holds target. `deploy_order.run_command` gives each `agentcore deploy` and `--diff` run its own temp folder and removes it, and the CDK app's Jest run does the same in `test/temp-folder.setup.js`. A hand-run `agentcore deploy` still leaves them; delete the `Meridian*.zip` files in `$TMPDIR` afterwards.
+- **Run the pinned CLI, never the unscoped `npx agentcore`.** Unscoped `npx` can resolve an older cached CLI whose bundled CDK toolkit cannot read the cloud assembly schema the project's `aws-cdk-lib` emits. The release tools run `@aws/agentcore@1.7.0` from `tools/agentcore-cli`, installed by `npm ci` from its lockfile, because the 1.x package ships no shrinkwrap.
+- **CLI 1.x does not record resource IDs.** It keeps only the stack's ARN in `agentcore/.cli/deployed-state.json` and reads IDs from the stack's exports when it needs one, keeping whatever 0.x entries the file already had, unchanged. The render reads its stage from those entries, so `release_identity.py deploy` rewrites them from the stack's outputs after each deploy, `release_identity.py record` does it on demand, and `sync_agentcore_env.py` does it before it writes `.env`.
+- **CLI 1.x manages the CDK app's dependencies unless told not to.** With its default settings, `agentcore deploy` pins `aws-cdk-lib` back to the release it vends, or refuses a newer pin. `agentcore config disableDependencyManagement true` turns that off; the release tool checks it.
+- **CLI 1.x adds notices after `--version`.** Its first run for a user prints a usage-analytics notice, and a run after npm has a newer release prints `Update available`, both on stderr after the version line. `AGENTCORE_TELEMETRY_DISABLED=true` stops the data, not the notice. CI compares stdout only, and the release tool takes the line shaped like a version.
+- **A stack refactor mints a Runtime version.** `agentcore migrate --yes` renames logical IDs with a CloudFormation stack refactor; CloudFormation rewrites each resource's `aws:cloudformation:logical-id` tag, and AgentCore Runtime records that as a new version with the same configuration (15 Dec 2026: Workflow 24 to 25, Concierge 39 to 40, every field identical, `DEFAULT` moved to the new version, still V1).
+- **`agentcore migrate --yes` rewrites the project.** Besides the stack refactor, it writes the converted project files and the CLI's own CDK app over the project and runs `npm install` there. Meridian ran it once, in a scratch copy of the 0.x project; the repo's 1.x app was then deployed by `release_identity.py deploy`.
+- **The V1 check reads the deployed template.** The pinned botocore (1.43.72) has no `platformVersion` in `GetAgentRuntime`'s model, so the client drops the field even when the service sends it, and a check that reads it reports `None` for a Runtime on V1. `release_identity.py deploy` reads `PlatformVersion` from the stack's deployed template instead, as the runbook does, and its tests answer through a real client stubbed to the pinned model, which refuses a field the model does not have.
+- **CLI 1.7.0 turns on Transaction Search for the account.** When it is off, `agentcore deploy` sends X-Ray trace segments to CloudWatch Logs and sets the `Default` indexing rule to 100 percent, which is billed past the free 1 percent. It changes nothing when Transaction Search is already active, as it is in Meridian's account.
+- **Every synth leaves the Runtimes' code zips in the OS temp folder.** `@aws/agentcore-cdk` (`PythonBundledCodeZipAsset`, the same in 0.1.0-alpha.47 and 1.0.0) writes `<AgentName>-<uuid>.zip` there and never deletes it, about 80 MB for Meridian's two Runtimes and the holds target. `deploy_order.run_command` gives each `agentcore build`, `cdk diff` and `agentcore deploy` run its own temp folder and removes it, and the CDK app's Jest run does the same in `test/temp-folder.setup.js`. A hand-run `agentcore deploy` still leaves them; delete the `Meridian*.zip` files in `$TMPDIR` afterwards.
 
 ## Cedar policies
 
@@ -75,9 +82,10 @@ deployment steps. Each note names the code or step it explains.
   `check --expect iam` reads both roles.
 - **The holds role is new**, so the holds Lambda needs `bind_gateway_workload.py` again, and it reads the
   gateway secret from the moment stage two creates it; the SSM parameter moves after that stage.
-- **The deploy plan is text.** `agentcore deploy --diff --json` prints the CDK diff lines and then a JSON status
-  object; the plan gate reads the lines (seen live for the complete stage, saved masked in
-  `tests/fixtures/real_plans/`; stages 1 to 3 not yet seen).
+- **The deploy plan is text.** CLI 1.x has no `deploy --diff`, so the release tool runs `agentcore build` and then
+  the CDK CLI's `cdk diff --method template` on that cloud assembly; the plan gate reads the CDK diff lines
+  (the format seen live for the complete stage with CLI 0.31.2, saved masked in `tests/fixtures/real_plans/`;
+  stages 1 to 3 not yet seen).
 
 ## Gateway identity: what the harness measured
 

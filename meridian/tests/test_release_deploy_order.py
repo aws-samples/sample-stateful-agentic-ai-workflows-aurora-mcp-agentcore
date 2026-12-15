@@ -11,7 +11,6 @@ irreversible replacement needs is in place.
 from __future__ import annotations
 
 import json
-import re
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -19,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from scripts import release_identity
-from scripts.identity_release import deploy_order, snapshot, stages, settings
+from scripts.identity_release import deploy_order, snapshot, stack_state, stages, settings
 from tests import holds_logs_support as hs
 from tests import release_plan_fixtures as fx
 from tests import release_support as rs
@@ -28,9 +27,11 @@ from tests.gateway_release_support import bare, current
 from tests.test_release_identity_cli import NOW, env
 
 FLAG = settings.CONFIRM_FLAG
-CLI = ["npx", "-y", "@aws/agentcore@0.31.2"]
-DEPLOY_ARGV = [*CLI, "deploy", "-y"]
-DIFF_ARGV = [*CLI, "deploy", "--diff", "--json"]
+CLI = list(settings.AGENTCORE_CLI)
+DEPLOY_ARGV = list(deploy_order.DEPLOY_ARGV)
+BUILD_ARGV = list(deploy_order.BUILD_ARGV)
+DIFF_ARGV = list(deploy_order.DIFF_ARGV)
+PLANNED = ["version", "build", "diff", "deploy"]
 GATEWAY_TYPE = "AWS::BedrockAgentCore::Gateway"
 JWT_REPLACES_IAM = fx.first_stage()
 IAM_REPLACES_JWT = fx.first_stage(new=fx.IAM_GATEWAY, old=fx.JWT_GATEWAY)
@@ -55,6 +56,7 @@ class Cloud:
         self.targets = {gid: ["MeridianCatalog"] for gid in self.gateways}
         self.popped = {}
         self.calls = []
+        self.platform = "V1"
 
     def at_stage(self, mode, stage):
         """Make the mode's Gateway look like the stack just before ``stage`` is deployed."""
@@ -93,6 +95,58 @@ class Cloud:
     def update_gateway(self, **kwargs):
         raise AssertionError("deploy must never update a Gateway itself")
 
+    def exports(self):
+        """The AgentCore stack's exports for what the control plane holds now."""
+        stack = "AgentCore-meridianv2-default"
+        found = {}
+
+        def put(*parts, value):
+            found[stack_state.export_name(stack, *parts)] = value
+
+        for runtime in ("MeridianConcierge", "MeridianWorkflow"):
+            put(runtime, "RuntimeId", value=f"rt-{runtime}")
+            put(runtime, "RuntimeArn", value=f"arn:aws:bedrock-agentcore:{rs.REGION}:"
+                                             f"{rs.ACCOUNT}:runtime/rt-{runtime}")
+        engine = False
+        for mode in ("iam", "jwt"):
+            gateway_id = f"gw-{mode}"
+            if gateway_id not in self.gateways:
+                continue
+            name = settings.gateway_logical_name(mode)
+            put("Gateway", name, "Id", value=gateway_id)
+            put("Gateway", name, "Url", value=f"https://{gateway_id}.gateway.example/mcp")
+            for target in self.targets.get(gateway_id, []):
+                put("GatewayTarget", target, "Id", value=f"t-{target}")
+            engine = engine or "policyEngineConfiguration" in self.gateways[gateway_id]
+        if engine:
+            put("PolicyEngine", "MeridianGovernance", "Id", value="e")
+        return [{"OutputKey": f"Output{index}", "OutputValue": value, "ExportName": name}
+                for index, (name, value) in enumerate(found.items())]
+
+
+class Stacks:
+    """CloudFormation: the identity stack's outputs, and the AgentCore stack's exports."""
+
+    def __init__(self, cloud):
+        self.cloud = cloud
+        self.identity_outputs = rs.identity_outputs()
+        self.calls = []
+
+    def describe_stacks(self, StackName):
+        self.calls.append(StackName)
+        if StackName.startswith("AgentCore-"):
+            return {"Stacks": [{"Outputs": self.cloud.exports()}]}
+        return {"Stacks": [{"Outputs": self.identity_outputs}]}
+
+    def get_template(self, StackName):
+        """The AgentCore stack's template, decoded as boto3 decodes a JSON template."""
+        self.calls.append(("get_template", StackName))
+        return {"TemplateBody": {"Resources": {
+            f"ApplicationRuntime{name}Runtime0000": {
+                "Type": stack_state.RUNTIME_TYPE,
+                "Properties": {"PlatformVersion": self.cloud.platform}}
+            for name in ("MeridianConcierge", "MeridianWorkflow")}}}
+
 
 class Roles:
     """Inline policies by role name, like IAM answers get_role_policy."""
@@ -117,8 +171,7 @@ class World:
         self.sts.get_caller_identity.return_value = {"Account": account}
         self.cloud = Cloud(*live, **extras)
         self.iam = Roles(**(roles or {}))
-        self.cfn = Mock()
-        self.cfn.describe_stacks.return_value = {"Stacks": [{"Outputs": rs.identity_outputs()}]}
+        self.cfn = Stacks(self.cloud)
         self.lam = lam or _interceptor_lambda()
         self.logs = hs.FakeLogs(*log_groups)
         self.built = []
@@ -144,10 +197,10 @@ class Cli(Recorder):
 
     def __init__(self, world, plan=None, diff_code=0, code=0, output="deployed",
                  creates=None, removes=None, error=None, keeps_removed=False,
-                 version=(0, "0.31.2\n")):
+                 version=(0, f"{settings.AGENTCORE_CLI_VERSION}\n"), build=(0, "built")):
         super().__init__()
         self.keeps_removed = keeps_removed
-        self.world, self.plan, self.diff_code = world, plan, diff_code
+        self.world, self.plan, self.diff_code, self.build = world, plan, diff_code, build
         self.code, self.output, self.creates, self.removes = code, output, creates, removes
         self.error, self.version = error, version
         self.diffs, self.deploys, self.events = [], [], []
@@ -156,7 +209,10 @@ class Cli(Recorder):
         if argv[-1] == "--version":
             self.events.append("version")
             return self.version
-        if "--diff" in argv:
+        if argv[-1] == "build":
+            self.events.append("build")
+            return self.build
+        if "diff" in argv:
             self.diffs.append((list(argv), cwd))
             self.events.append("diff")
             return self.diff_code, self.plan
@@ -244,8 +300,12 @@ def project(tmp_path, rendered=None, deployed=None, targets=True, template=None)
             rendered if isinstance(rendered, str) else json.dumps(rendered))
     if template is None:
         runtimes = rendered.get("runtimes", []) if isinstance(rendered, dict) else []
-        template = {"runtimes": runtimes}
-    (folder / "agentcore.template.json").write_text(json.dumps(template))
+        template = {"runtimes": runtimes, "agentCoreGateways": [{
+            "name": "meridian-aurora",
+            "targets": [{"name": "MeridianCatalog"}, {"name": settings.HOLDS_TARGET}]}],
+            "policyEngines": [{"name": "MeridianGovernance", "policies": []}]}
+    (folder / "agentcore.template.json").write_text(json.dumps({"name": "meridianv2", **template}))
+    (folder / "aws-targets.template.json").write_text(json.dumps([{"name": "default"}]))
     if deployed not in (None, False):
         (folder / ".cli" / "deployed-state.json").write_text(
             deployed if isinstance(deployed, str) else json.dumps(deployed))
@@ -256,7 +316,8 @@ def project(tmp_path, rendered=None, deployed=None, targets=True, template=None)
 
 def run(argv, world, tmp_path, runner, rendered=None, deployed=None, snaps="auto",
         proof=True, environment=None, mode=None, stage=stages.COMPLETE, changes=None,
-        configure_live=True, stale_copies=(), copy_check=None, template=None):
+        configure_live=True, stale_copies=(), copy_check=None, template=None,
+        cli_config='{"disableDependencyManagement": true}'):
     mode = mode or world.mode
     if configure_live:
         world.cloud.at_stage(mode, stage)
@@ -273,10 +334,14 @@ def run(argv, world, tmp_path, runner, rendered=None, deployed=None, snaps="auto
     receipt = tmp_path / "proof.json"
     if proof:
         receipt.write_text(json.dumps(rs.receipt(NOW)))
+    config = tmp_path / "agentcore-config.json"
+    if cli_config is not None:
+        config.write_text(cli_config)
     deps = release_identity.Dependencies(
         env=environment or env(MERIDIAN_AGENTCORE_AUTH=mode), session=world.session,
         now=lambda: NOW, head_sha=lambda: rs.SHA, proof_path=receipt, release_dir=release,
         sleep=lambda seconds: None, agentcore_dir=root, run_command=runner,
+        agentcore_config=config,
         tree_changes=lambda: [] if changes is None else changes,
         runtime_copy_problems=copy_check or (lambda: list(stale_copies)))
     return release_identity.main(argv, deps)
@@ -329,7 +394,8 @@ def test_the_dry_run_lists_the_preflight_and_deploys_nothing(tmp_path, capsys):
     out = capsys.readouterr().out
     assert code == 0 and "DRY RUN" in out and runner.deploys == [] and runner.diffs == []
     assert "stage gateway (1 of 4)" in out
-    assert "npx -y @aws/agentcore@0.31.2 deploy -y" in out and "deploy --diff --json" in out
+    assert " ".join(BUILD_ARGV) in out and " ".join(DIFF_ARGV) in out
+    assert " ".join(DEPLOY_ARGV) in out and "--skip-bootstrap" in out
     assert FLAG in out and rs.ACCOUNT not in out
     assert "BLOCKED" not in out
 
@@ -372,7 +438,7 @@ def test_the_first_stage_replaces_the_iam_gateway_with_the_jwt_one(tmp_path, cap
 
     out = capsys.readouterr().out
     assert code == 0
-    assert runner.events == ["version", "diff", "deploy"]
+    assert runner.events == PLANNED
     assert runner.diffs[0][0] == DIFF_ARGV and runner.deploys[0][0] == DEPLOY_ARGV
     assert runner.deploys[0][1] == tmp_path / "project"
     assert "Stage gateway deployed (1 of 4)" in out
@@ -381,8 +447,32 @@ def test_the_first_stage_replaces_the_iam_gateway_with_the_jwt_one(tmp_path, cap
     assert f"python scripts/release_identity.py deploy --to jwt --apply {FLAG}" in out
 
 
-@pytest.mark.parametrize(
-    "version", [(0, "0.27.0\n"), (0, "1.0.1\n"), (1, "npm error 404\n"), (0, "")])
+# CLI 1.x prints this on stderr the first time it runs for a user (seen 15 Dec 2026).
+FIRST_RUN_NOTICE = (
+    "\nThe AgentCore CLI collects aggregated, anonymous usage analytics to help improve the tool.\n"
+    "To opt out:   agentcore config telemetry.enabled false\n"
+    "To audit:     agentcore config telemetry.audit true\n")
+
+
+# And this, on stderr, once npm has a newer release than the one that runs.
+UPDATE_NOTICE = "\nUpdate available: {current} \u2192 9.9.9\nRun `agentcore update` to update.\n"
+
+
+@pytest.mark.parametrize("notices", [FIRST_RUN_NOTICE, UPDATE_NOTICE + FIRST_RUN_NOTICE])
+def test_the_version_check_reads_past_the_clis_notices(tmp_path, notices):
+    world = replacement()
+    current = settings.AGENTCORE_CLI_VERSION
+    version = (0, f"{current}\n{notices.format(current=current)}")
+    runner = Cli(world, JWT_REPLACES_IAM, creates="jwt", removes="iam", version=version)
+
+    code = run(["deploy", "--apply", FLAG], world, tmp_path, runner, stage=stages.GATEWAY)
+
+    assert code == 0 and runner.events == PLANNED
+
+
+@pytest.mark.parametrize("version", [
+    (0, "0.31.2\n"), (0, "1.6.0\n"), (127, "not found\n"), (0, ""),
+    (0, f"1.6.0\n{FIRST_RUN_NOTICE}"), (0, FIRST_RUN_NOTICE)])
 def test_an_apply_refuses_a_cli_that_is_not_the_pinned_release(tmp_path, capsys, version):
     world = replacement()
     runner = Cli(world, JWT_REPLACES_IAM, creates="jwt", removes="iam", version=version)
@@ -391,13 +481,113 @@ def test_an_apply_refuses_a_cli_that_is_not_the_pinned_release(tmp_path, capsys,
 
     err = capsys.readouterr().err
     assert code == 2 and runner.events == ["version"]
-    assert "not the pinned 0.31.2" in err
+    assert f"not the pinned {settings.AGENTCORE_CLI_VERSION}" in err
+    assert "npm ci in meridian/tools/agentcore-cli" in err
 
 
-def test_the_pinned_cli_release_is_a_stable_v0_release():
-    pinned = f"@aws/agentcore@{settings.AGENTCORE_CLI_VERSION}"
-    assert settings.AGENTCORE_CLI == ("npx", "-y", pinned)
-    assert re.fullmatch(r"0\.\d+\.\d+", settings.AGENTCORE_CLI_VERSION)
+@pytest.mark.parametrize("config", [
+    None, "{}", '{"disableDependencyManagement": false}', '{"disableDependencyManagement": "true"}',
+    "{not json", "[]"])
+def test_an_apply_refuses_while_the_cli_manages_the_cdk_apps_dependencies(
+        tmp_path, capsys, config):
+    world = replacement()
+    runner = Cli(world, JWT_REPLACES_IAM, creates="jwt", removes="iam")
+
+    code = run(["deploy", "--apply", FLAG], world, tmp_path, runner, stage=stages.GATEWAY,
+               cli_config=config)
+
+    err = capsys.readouterr().err
+    assert code == 2 and runner.events == ["version"]
+    assert "disableDependencyManagement true" in err
+
+
+def test_a_build_that_fails_blocks_the_plan_and_the_deploy(tmp_path, capsys):
+    world = replacement()
+    runner = Cli(world, JWT_REPLACES_IAM, creates="jwt", removes="iam",
+                 build=(1, f"synth failed in account {rs.ACCOUNT}"))
+
+    code = run(["deploy", "--apply", FLAG], world, tmp_path, runner, stage=stages.GATEWAY)
+
+    err = capsys.readouterr().err
+    assert code == 2 and runner.events == ["version", "build"]
+    assert "build exited 1" in err and rs.ACCOUNT not in err
+
+
+def test_the_plan_is_the_cdk_diff_of_the_build_in_the_cdk_app(tmp_path):
+    world = replacement()
+    runner = Cli(world, JWT_REPLACES_IAM, creates="jwt", removes="iam")
+
+    assert run(["deploy", "--apply", FLAG], world, tmp_path, runner, stage=stages.GATEWAY) == 0
+
+    argv, cwd = runner.diffs[0]
+    assert cwd == tmp_path / "project" / "agentcore" / "cdk"
+    assert argv[:5] == ["node_modules/.bin/cdk", "diff", "--app", "cdk.out", "--method"]
+    assert "template" in argv and "change-set" not in argv
+
+
+def test_the_deployed_stacks_ids_are_recorded_in_the_cli_state(tmp_path, capsys):
+    world = replacement()
+    runner = Cli(world, JWT_REPLACES_IAM, creates="jwt", removes="iam")
+
+    assert run(["deploy", "--apply", FLAG], world, tmp_path, runner, stage=stages.GATEWAY) == 0
+
+    state = json.loads((tmp_path / "project" / stack_state.STATE_FILE).read_text())
+    resources = state["targets"]["default"]["resources"]
+    assert list(resources["mcp"]["gateways"]) == [settings.gateway_logical_name("jwt")]
+    assert resources["mcp"]["gateways"][settings.gateway_logical_name("jwt")]["gatewayId"] == (
+        "gw-jwt")
+    assert "Recorded the stack's ids" in capsys.readouterr().out
+    assert world.cfn.calls.count(("get_template", "AgentCore-meridianv2-default")) == 1
+
+
+def test_a_runtime_off_v1_after_the_deploy_is_drift_and_the_next_steps_still_print(
+        tmp_path, capsys):
+    world = replacement()
+    world.cloud.platform = "V2"
+    runner = Cli(world, JWT_REPLACES_IAM, creates="jwt", removes="iam")
+
+    code = run(["deploy", "--apply", FLAG], world, tmp_path, runner, stage=stages.GATEWAY)
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert ("DRIFT  the Runtime ApplicationRuntimeMeridianConciergeRuntime0000 has platform "
+            "version 'V2' in the deployed template, not V1") in out
+    assert "python scripts/sync_agentcore_env.py --write" in out
+
+
+class UnreadableAgentCoreStack(Stacks):
+    """CloudFormation that answers for the identity stack and refuses the AgentCore stack."""
+
+    def describe_stacks(self, StackName):
+        if StackName.startswith("AgentCore-"):
+            raise client_error("AccessDenied", "no", "DescribeStacks")
+        return super().describe_stacks(StackName)
+
+
+def test_a_record_that_fails_after_a_good_deploy_still_prints_the_next_steps(tmp_path, capsys):
+    world = replacement()
+    runner = Cli(world, JWT_REPLACES_IAM, creates="jwt", removes="iam")
+    world.cfn = UnreadableAgentCoreStack(world.cloud)
+
+    code = run(["deploy", "--apply", FLAG], world, tmp_path, runner, stage=stages.GATEWAY)
+
+    captured = capsys.readouterr()
+    assert code == 2 and runner.events == PLANNED
+    assert "cannot describe the AgentCore stack" in captured.out + captured.err
+    assert "python scripts/sync_agentcore_env.py --write" in captured.out
+
+
+def test_a_record_that_fails_still_reads_the_gateway_back(tmp_path, capsys):
+    world = replacement()
+    runner = Cli(world, JWT_REPLACES_IAM, creates="jwt", removes="iam", keeps_removed=True)
+    world.cfn = UnreadableAgentCoreStack(world.cloud)
+
+    code = run(["deploy", "--apply", FLAG], world, tmp_path, runner, stage=stages.GATEWAY)
+
+    out = capsys.readouterr().out
+    assert code == 2
+    assert "DRIFT  the replaced iam Gateway" in out
+    assert "python scripts/release_identity.py record" in out
 
 
 def test_the_first_stage_back_to_iam_replaces_the_jwt_gateway(tmp_path, capsys):
@@ -406,7 +596,7 @@ def test_the_first_stage_back_to_iam_replaces_the_jwt_gateway(tmp_path, capsys):
 
     code = run(["deploy", "--apply", FLAG], world, tmp_path, runner, stage=stages.GATEWAY)
 
-    assert code == 0 and runner.events == ["version", "diff", "deploy"]
+    assert code == 0 and runner.events == PLANNED
 
 
 def test_the_iam_first_stage_needs_no_pool_proof_or_interceptor(tmp_path):
@@ -453,7 +643,7 @@ def test_a_snapshot_from_before_the_catalog_lambda_is_named_with_its_reason(tmp_
 
 def test_an_identity_stack_without_outputs_blocks_the_first_stage(tmp_path, capsys):
     world = replacement()
-    world.cfn.describe_stacks.return_value = {"Stacks": [{"Outputs": []}]}
+    world.cfn.identity_outputs = []
 
     assert run(["deploy", "--apply", FLAG], world, tmp_path, Cli(world),
                stage=stages.GATEWAY) == 2
@@ -618,7 +808,7 @@ def test_a_missing_state_file_is_the_first_stage(tmp_path, capsys):
     code = run(["deploy", "--apply", FLAG], world, tmp_path, runner,
                rendered=spec("jwt", stages.GATEWAY), deployed=False)
 
-    assert code == 0 and runner.events == ["version", "diff", "deploy"]
+    assert code == 0 and runner.events == PLANNED
 
 
 # ----------------------------------------------------------------- the plan gate
@@ -678,7 +868,7 @@ def test_a_later_stage_deploys_once_after_the_plan_and_reads_the_gateway_back(tm
     code = run(["deploy", "--apply", FLAG], world, tmp_path, runner, stage=stages.COMPLETE)
 
     out = capsys.readouterr().out
-    assert code == 0 and runner.events == ["version", "diff", "deploy"]
+    assert code == 0 and runner.events == PLANNED
     assert "Stage complete deployed (4 of 4)" in out
     assert f"python scripts/release_identity.py gateway --to jwt --apply {FLAG}" in out
     assert "python scripts/sync_agentcore_env.py --write" in out
@@ -1134,7 +1324,7 @@ def test_stage_two_proceeds_once_the_group_is_gone(tmp_path):
     assert run(["deploy", "--apply", FLAG], world, tmp_path, runner,
                stage=stages.TARGETS) == 0
 
-    assert runner.events == ["version", "diff", "deploy"]
+    assert runner.events == PLANNED
 
 
 def test_stage_two_with_a_live_holds_function_does_not_offer_the_delete(tmp_path, capsys):

@@ -1,7 +1,7 @@
 {
-  "$schema": "https://schema.agentcore.aws.dev/v1/agentcore.json",
   "name": "meridianv2",
-  "version": 1,
+  "version": 2,
+  "migratedFrom": "v1",
   "managedBy": "CDK",
   "tags": {
     "agentcore:created-by": "agentcore-cli",
@@ -16,6 +16,11 @@
       "runtimeVersion": "PYTHON_3_13",
       "networkMode": "PUBLIC",
       "protocol": "HTTP",
+      "platformVersion": "V1",
+      "lifecycleConfiguration": {
+        "idleRuntimeSessionTimeout": 900,
+        "maxLifetime": 28800
+      },
       "envVars": [
         {
           "name": "AGENT_OBSERVABILITY_ENABLED",
@@ -72,6 +77,7 @@
       "runtimeVersion": "PYTHON_3_13",
       "networkMode": "PUBLIC",
       "protocol": "HTTP",
+      "platformVersion": "V1",
       "lifecycleConfiguration": {
         "idleRuntimeSessionTimeout": 900,
         "maxLifetime": 3600
@@ -452,37 +458,44 @@
           "name": "meridian_read_tools",
           "description": "Any authenticated caller may search packages, read package details and read a loyalty balance. In jwt mode the traveler binding below limits the loyalty read to the caller's own traveler.",
           "validationMode": "IGNORE_ALL_FINDINGS",
-          "statement": "permit(principal, action in [AgentCore::Action::\"MeridianCatalog___search_trips\", AgentCore::Action::\"MeridianCatalog___compare_packages\", AgentCore::Action::\"MeridianCatalog___price_range\", AgentCore::Action::\"MeridianCatalog___region_inventory\", AgentCore::Action::\"MeridianCatalog___currency_convert\", AgentCore::Action::\"MeridianCatalog___hybrid_trip_search\", AgentCore::Action::\"MeridianHolds___get_package_details\", AgentCore::Action::\"MeridianHolds___loyalty_balance\"], resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:gateway/{{GATEWAY_ID}}\");"
+          "statement": "permit(principal, action in [AgentCore::Action::\"MeridianCatalog___search_trips\", AgentCore::Action::\"MeridianCatalog___compare_packages\", AgentCore::Action::\"MeridianCatalog___price_range\", AgentCore::Action::\"MeridianCatalog___region_inventory\", AgentCore::Action::\"MeridianCatalog___currency_convert\", AgentCore::Action::\"MeridianCatalog___hybrid_trip_search\", AgentCore::Action::\"MeridianHolds___get_package_details\", AgentCore::Action::\"MeridianHolds___loyalty_balance\"], resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:gateway/{{GATEWAY_ID}}\");",
+          "authorizationPhase": "INITIATE",
+          "enforcementMode": "ACTIVE"
         },
         {
           "name": "meridian_hold_governance",
           "description": "A courtesy hold runs only after the traveler confirmed it, for at most 12 hours, at most 6 travelers, and within the traveler's saved budget ceiling. Nothing else permits the hold, so any other call is denied by default.",
           "validationMode": "FAIL_ON_ANY_FINDINGS",
-          "statement": "permit(principal, action == AgentCore::Action::\"MeridianHolds___create_courtesy_hold\", resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:gateway/{{GATEWAY_ID}}\") when { context.input.travelerConfirmed == true && context.input.holdMinutes <= 720 && context.input.travelers <= 6 && context.input.totalCents <= context.input.budgetCeilingCents };"
+          "statement": "permit(principal, action == AgentCore::Action::\"MeridianHolds___create_courtesy_hold\", resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:gateway/{{GATEWAY_ID}}\") when { context.input.travelerConfirmed == true && context.input.holdMinutes <= 720 && context.input.travelers <= 6 && context.input.totalCents <= context.input.budgetCeilingCents };",
+          "authorizationPhase": "INITIATE",
+          "enforcementMode": "ACTIVE"
         },
         {
           "name": "meridian_booking_governance",
           "description": "A held booking is confirmed only after the traveler confirmed it and only when its total is within the traveler's saved budget ceiling. Aurora enforces that the booking is held, unexpired and owned by the traveler. Nothing else permits confirm_booking, so any other call is denied by default.",
           "validationMode": "FAIL_ON_ANY_FINDINGS",
-          "statement": "permit(principal, action == AgentCore::Action::\"MeridianHolds___confirm_booking\", resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:gateway/{{GATEWAY_ID}}\") when { context.input.travelerConfirmed == true && context.input.totalCents <= context.input.budgetCeilingCents };"
+          "statement": "permit(principal, action == AgentCore::Action::\"MeridianHolds___confirm_booking\", resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:gateway/{{GATEWAY_ID}}\") when { context.input.travelerConfirmed == true && context.input.totalCents <= context.input.budgetCeilingCents };",
+          "authorizationPhase": "INITIATE",
+          "enforcementMode": "ACTIVE"
         },
         {
           "name": "meridian_release_governance",
           "description": "A hold is released only when the call names a hold request and a journey. The holds Lambda checks that the hold exists and belongs to the pinned traveler, because Cedar sees arguments, not rows. Nothing else permits release_hold, so any other call is denied by default.",
           "validationMode": "FAIL_ON_ANY_FINDINGS",
-          "statement": "permit(principal, action == AgentCore::Action::\"MeridianHolds___release_hold\", resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:gateway/{{GATEWAY_ID}}\") when { context.input.holdRequestId != \"\" && context.input.journeyId != \"\" };"
+          "statement": "permit(principal, action == AgentCore::Action::\"MeridianHolds___release_hold\", resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:gateway/{{GATEWAY_ID}}\") when { context.input.holdRequestId != \"\" && context.input.journeyId != \"\" };",
+          "authorizationPhase": "INITIATE",
+          "enforcementMode": "ACTIVE"
         },
         {
           "name": "meridian_traveler_binding",
           "description": "Used only when MERIDIAN_AGENTCORE_AUTH=jwt. A hold, a booking, a release or a loyalty read runs only when its travelerId equals the traveler_id claim of the signed-in caller's access token. A token without that claim or with an empty one, or a call without that argument, is denied. The permits above stay as they are and still decide everything else.",
           "validationMode": "FAIL_ON_ANY_FINDINGS",
-          "statement": "forbid(principal is AgentCore::OAuthUser, action in [AgentCore::Action::\"MeridianHolds___loyalty_balance\", AgentCore::Action::\"MeridianHolds___create_courtesy_hold\", AgentCore::Action::\"MeridianHolds___confirm_booking\", AgentCore::Action::\"MeridianHolds___release_hold\"], resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:gateway/{{GATEWAY_ID}}\") unless { principal.hasTag(\"traveler_id\") && context.input has travelerId && principal.getTag(\"traveler_id\") != \"\" && principal.getTag(\"traveler_id\") == context.input.travelerId && principal.hasTag(\"sub\") && context.input has verifiedSubject && principal.getTag(\"sub\") != \"\" && principal.getTag(\"sub\") == context.input.verifiedSubject };"
+          "statement": "forbid(principal is AgentCore::OAuthUser, action in [AgentCore::Action::\"MeridianHolds___loyalty_balance\", AgentCore::Action::\"MeridianHolds___create_courtesy_hold\", AgentCore::Action::\"MeridianHolds___confirm_booking\", AgentCore::Action::\"MeridianHolds___release_hold\"], resource == AgentCore::Gateway::\"arn:aws:bedrock-agentcore:{{AWS_REGION}}:{{AWS_ACCOUNT_ID}}:gateway/{{GATEWAY_ID}}\") unless { principal.hasTag(\"traveler_id\") && context.input has travelerId && principal.getTag(\"traveler_id\") != \"\" && principal.getTag(\"traveler_id\") == context.input.travelerId && principal.hasTag(\"sub\") && context.input has verifiedSubject && principal.getTag(\"sub\") != \"\" && principal.getTag(\"sub\") == context.input.verifiedSubject };",
+          "authorizationPhase": "INITIATE",
+          "enforcementMode": "ACTIVE"
         }
       ]
     }
   ],
-  "configBundles": [],
-  "abTests": [],
-  "httpGateways": [],
-  "datasets": []
+  "configBundles": []
 }

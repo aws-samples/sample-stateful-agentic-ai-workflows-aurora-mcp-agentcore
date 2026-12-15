@@ -1,12 +1,15 @@
 """Every mention of the AgentCore CLI names the one pinned release.
 
-The release tools run ``npx -y @aws/agentcore@<AGENTCORE_CLI_VERSION>``; the docs and messages that
-tell a person how to install it must name the same release, never ``@latest``, a range or a bare
-``npm install -g @aws/agentcore``.
+The release tools run the copy ``npm ci`` installs in ``tools/agentcore-cli`` from its lockfile,
+because the 1.x package ships no shrinkwrap. That folder must pin ``AGENTCORE_CLI_VERSION`` exactly,
+and the docs and messages that tell a person how to install it must name the same release, never
+``@latest``, a range or a bare ``npm install -g @aws/agentcore``.
 """
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -56,6 +59,27 @@ def test_every_cli_mention_names_the_pinned_release():
     wrong = [(path, version) for path, version in mentions() if version not in allowed]
 
     assert wrong == []
+
+
+def test_the_cli_folder_installs_exactly_the_pin():
+    manifest = json.loads((settings.AGENTCORE_CLI_DIR / "package.json").read_text())
+    lock = json.loads((settings.AGENTCORE_CLI_DIR / "package-lock.json").read_text())
+    pinned = {"@aws/agentcore": settings.AGENTCORE_CLI_VERSION}
+
+    assert manifest["dependencies"] == pinned
+    assert lock["packages"][""]["dependencies"] == pinned
+    assert lock["packages"]["node_modules/@aws/agentcore"]["version"] == (
+        settings.AGENTCORE_CLI_VERSION)
+    assert all(re.fullmatch(r"\d+\.\d+\.\d+", v) for v in manifest["overrides"].values())
+    assert not any(entry.get("hasInstallScript") for entry in lock["packages"].values())
+
+
+def test_the_release_tools_run_the_cli_folder_copy():
+    """The command is relative to meridian_agentcore/, where every CLI call runs."""
+    resolved = os.path.normpath(settings.AGENTCORE_DIR / settings.AGENTCORE_CLI[0])
+
+    assert settings.AGENTCORE_CLI == (settings.AGENTCORE_CLI[0],)
+    assert resolved == str(settings.AGENTCORE_CLI_DIR / "node_modules" / ".bin" / "agentcore")
 
 
 def test_the_release_tools_and_the_docs_mention_the_pin():

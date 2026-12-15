@@ -1,0 +1,78 @@
+{
+  "targets": {
+    "default": {
+      "stackArn": "arn:aws:cloudformation:us-east-1:123456789012:stack/AgentCore-meridianv2-default/abc-123",
+      "resources": {
+        "runtimes": {
+          "MeridianConcierge": {
+            "runtimeId": "MeridianConcierge-id",
+            "runtimeArn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/MeridianConcierge-id",
+            "roleArn": "arn:aws:iam::123456789012:role/MeridianConcierge"
+          },
+          "MeridianWorkflow": {
+            "runtimeId": "MeridianWorkflow-id",
+            "runtimeArn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/MeridianWorkflow-id",
+            "roleArn": "arn:aws:iam::123456789012:role/MeridianWorkflow"
+          }
+        },
+        "memories": {
+          "meridian_session": {
+            "memoryId": "memory-id",
+            "memoryArn": "memory-arn"
+          }
+        },
+        "mcp": {
+          "gateways": {
+            "meridian-aurora-jwt": {
+              "gatewayId": "meridian-aurora-jwt-id",
+              "gatewayArn": "meridian-aurora-jwt-arn",
+              "gatewayUrl": "https://meridian-aurora-jwt-id.gateway.example/mcp",
+              "targets": {
+                "MeridianCatalog": {
+                  "targetId": "catalog-id"
+                },
+                "MeridianHolds": {
+                  "targetId": "holds-id"
+                }
+              }
+            }
+          }
+        },
+        "policyEngines": {
+          "MeridianGovernance": {
+            "policyEngineId": "engine-id",
+            "policyEngineArn": "engine-arn"
+          }
+        },
+        "policies": {
+          "MeridianGovernance/meridian_read_tools": {
+            "policyId": "meridian_read_tools-id",
+            "policyArn": "meridian_read_tools-arn",
+            "engineName": "MeridianGovernance"
+          },
+          "MeridianGovernance/meridian_hold_governance": {
+            "policyId": "meridian_hold_governance-id",
+            "policyArn": "meridian_hold_governance-arn",
+            "engineName": "MeridianGovernance"
+          },
+          "MeridianGovernance/meridian_booking_governance": {
+            "policyId": "meridian_booking_governance-id",
+            "policyArn": "meridian_booking_governance-arn",
+            "engineName": "MeridianGovernance"
+          },
+          "MeridianGovernance/meridian_release_governance": {
+            "policyId": "meridian_release_governance-id",
+            "policyArn": "meridian_release_governance-arn",
+            "engineName": "MeridianGovernance"
+          },
+          "MeridianGovernance/meridian_traveler_binding": {
+            "policyId": "meridian_traveler_binding-id",
+            "policyArn": "meridian_traveler_binding-arn",
+            "engineName": "MeridianGovernance"
+          }
+        },
+        "stackName": "AgentCore-meridianv2-default"
+      }
+    }
+  }
+}

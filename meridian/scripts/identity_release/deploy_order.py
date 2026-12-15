@@ -6,7 +6,7 @@ a mode switch builds a new Gateway under the mode's own name and the stack delet
 The stack cannot hold both (see ``stages.py``), so the new Gateway is built in four passes. This
 command runs exactly one: the one the rendered ``agentcore.json`` is, which must also be the one
 the CLI's deployed state and the live Gateway say is next. It is the only sanctioned way to run
-``agentcore deploy -y`` in a release.
+``agentcore deploy``: it is the step that records the stack's ids, which CLI 1.x does not.
 
 Before it runs anything it checks, and an apply refuses (nothing deployed) on any finding:
 
@@ -26,12 +26,16 @@ Before it runs anything it checks, and an apply refuses (nothing deployed) on an
    because the stage creates a log group of that name and CloudFormation refuses one that exists;
    ``release_identity.py holds-logs`` deletes it.
 
-Then it reads the plan (``agentcore deploy --diff --json``) and refuses one that is not the plan
-of the stage (``deploy_diff``), checks that the CLI reports the pinned release
-(``settings.AGENTCORE_CLI_VERSION``), runs ``agentcore deploy -y`` through it, waits for the
-Gateway to be READY and reads it back; after the first stage it also reports
-the replaced Gateway as drift when it still exists. Whatever the read-back finds, the next steps
-are printed, because the deployed state has moved on. It never changes the Gateway itself: the
+Then it checks that the CLI reports the pinned release (``settings.AGENTCORE_CLI_VERSION``) and
+that the CLI's dependency management is off (``settings.AGENTCORE_GLOBAL_CONFIG``), synthesizes
+with ``agentcore build``, reads the plan (``cdk diff`` of that cloud assembly against the deployed
+template, with the CDK CLI the app pins) and refuses one that is not the plan of the stage
+(``deploy_diff``). It runs ``agentcore deploy --skip-bootstrap`` (the shared CDK bootstrap stack is
+not this deploy's to change), records the stack's ids in the CLI's deployed state
+(``stack_state``), checks that the deployed template sets platform version V1 on every Runtime,
+waits for the Gateway to be READY and reads it back; after the first stage it also reports the
+replaced Gateway as drift when it still exists. Whatever the read-back finds, the next steps are
+printed, because the deployed state has moved on. It never changes the Gateway itself: the
 interceptor is attached afterwards by ``release_identity.py gateway``.
 """
 
@@ -40,6 +44,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -54,17 +59,25 @@ from botocore.exceptions import BotoCoreError, ClientError
 from backend.agentcore.auth_mode import IAM, JWT
 from scripts.identity_release import deploy_diff, gateway_release, holds_logs, preflight
 from scripts import stage_concierge_runtime, stage_workflow_runtime
-from scripts.identity_release import settings, snapshot
+from scripts.identity_release import settings, snapshot, stack_state
 from scripts.identity_release import stages
 from scripts.provision_service_logins import require_account
 
 RENDERED = Path("agentcore") / "agentcore.json"
 TEMPLATE = Path("agentcore") / "agentcore.template.json"
 TARGETS_FILE = Path("agentcore") / "aws-targets.json"
-STATE_FILE = Path("agentcore") / ".cli" / "deployed-state.json"
-DEPLOY_ARGV = (*settings.AGENTCORE_CLI, "deploy", "-y")
-DIFF_ARGV = (*settings.AGENTCORE_CLI, "deploy", "--diff", "--json")
+STATE_FILE = stack_state.STATE_FILE
+CDK_APP = Path("agentcore") / "cdk"
+DEPLOY_ARGV = (*settings.AGENTCORE_CLI, "deploy", "--skip-bootstrap")
+BUILD_ARGV = (*settings.AGENTCORE_CLI, "build")
+# Run in CDK_APP: the cloud assembly `agentcore build` wrote, against the deployed template, read
+# with the lookup role. `--fail-on never` keeps the exit status for errors, not for a difference.
+DIFF_ARGV = ("node_modules/.bin/cdk", "diff", "--app", "cdk.out", "--method", "template",
+             "--fail-on", "never", "--no-color")
 VERSION_ARGV = (*settings.AGENTCORE_CLI, "--version")
+# The line ``--version`` prints; the first run for a user adds a telemetry notice on stderr.
+VERSION_LINE = re.compile(r"\d+\.\d+\.\d+\S*")
+CLI_INSTALL = f"npm ci in meridian/tools/agentcore-cli (CLI {settings.AGENTCORE_CLI_VERSION})"
 DEPLOY_TIMEOUT_SECONDS = 3600
 RUN_TEMP_PREFIX = "meridian-agentcore-run-"
 TAIL_LINES = 30
@@ -101,8 +114,8 @@ def run_command(argv: Sequence[str], cwd: Path) -> tuple[int, str]:
                                   timeout=DEPLOY_TIMEOUT_SECONDS, check=False, env=env)
         except FileNotFoundError as error:
             raise DeployOrderError(
-                f"could not run {argv[0]}: not found; install the AgentCore CLI there (the "
-                "nvm copy fails synth with a schema mismatch)") from error
+                f"could not run {argv[0]}: not found; run {CLI_INSTALL}, and npm ci in "
+                "meridian_agentcore/agentcore/cdk for the CDK CLI") from error
         except subprocess.TimeoutExpired as error:
             raise DeployOrderError(
                 f"{argv[0]} did not finish within {DEPLOY_TIMEOUT_SECONDS} s; the stack may still "
@@ -231,8 +244,8 @@ def stage_findings(rendered: str, deployed: str, live: str | None, live_stage: s
     if rendered == stages.GATEWAY and live is not None:
         found.append("the render is the first stage, which builds the Gateway, but it already "
                      "exists: the deployed state file is stale and this plan would delete the "
-                     "holds Lambda and the engine; run agentcore status, restore "
-                     f"agentcore/.cli/deployed-state.json, then {RENDER} again")
+                     "holds Lambda and the engine; run python scripts/release_identity.py "
+                     f"record to rebuild it from the stack, then {RENDER} again")
     if rendered != stages.GATEWAY and live is None:
         found.append(f"the render is {stage_label(rendered)}, which needs the Gateway, but no "
                      f"Gateway named {name} exists yet; build the first stage first")
@@ -412,20 +425,43 @@ def _check_cli_version(deps: Any, say: Callable[[str], None]) -> None:
     say(f"Checking the AgentCore CLI: {' '.join(VERSION_ARGV)}.")
     code, output = deps.run_command(list(VERSION_ARGV), deps.agentcore_dir)
     lines = [line.strip() for line in output.splitlines() if line.strip()]
-    reported = lines[-1] if lines else ""
+    versions = [line for line in lines if VERSION_LINE.fullmatch(line)]
+    reported = versions[0] if versions else (lines[-1] if lines else "")
     if code != 0 or reported != settings.AGENTCORE_CLI_VERSION:
         raise DeployOrderError(
             f"refusing: the AgentCore CLI reported {reported or 'nothing'!r} (exit {code}), not "
-            f"the pinned {settings.AGENTCORE_CLI_VERSION}. Check that npx can reach the npm "
-            f"registry and that `{' '.join(VERSION_ARGV)}` prints {settings.AGENTCORE_CLI_VERSION}")
+            f"the pinned {settings.AGENTCORE_CLI_VERSION}; run {CLI_INSTALL}")
     say(f"  AgentCore CLI {reported}.")
+
+
+def cli_config_findings(path: Path) -> list[str]:
+    """Where the CLI's per-user settings would let it rewrite the CDK app's dependencies."""
+    try:
+        config = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except (OSError, ValueError) as error:
+        return [f"{path} cannot be read ({type(error).__name__}); fix it, then run "
+                "agentcore config disableDependencyManagement true"]
+    if isinstance(config, Mapping) and config.get("disableDependencyManagement") is True:
+        return []
+    return ["the AgentCore CLI manages the CDK app's dependencies on this machine, so a deploy "
+            "would pin aws-cdk-lib back to the release the CLI vends or refuse the newer pins; "
+            f"run {settings.AGENTCORE_CLI[0]} config disableDependencyManagement true in "
+            "meridian_agentcore"]
 
 
 def _check_plan(deps: Any, say: Callable[[str], None], stage: str, mode: str,
                 replacing: bool) -> None:
     _check_cli_version(deps, say)
-    say(f"Reading the plan: {' '.join(DIFF_ARGV)} in meridian_agentcore.")
-    code, output = deps.run_command(list(DIFF_ARGV), deps.agentcore_dir)
+    found = cli_config_findings(deps.agentcore_config)
+    if found:
+        raise DeployOrderError("refusing: " + found[0])
+    say(f"Synthesizing: {' '.join(BUILD_ARGV)} in meridian_agentcore.")
+    code, output = deps.run_command(list(BUILD_ARGV), deps.agentcore_dir)
+    if code != 0:
+        raise DeployOrderError(f"refusing: {' '.join(BUILD_ARGV)} exited {code}: "
+                               f"{deploy_diff.tail(output, known_values(deps.env))}")
+    say(f"Reading the plan: {' '.join(DIFF_ARGV)} in meridian_agentcore/{CDK_APP}.")
+    code, output = deps.run_command(list(DIFF_ARGV), deps.agentcore_dir / CDK_APP)
     found = deploy_diff.plan_findings(code, output, DIFF_ARGV, stage=stage, mode=mode,
                                       replacing=replacing, known=known_values(deps.env))
     if found:
@@ -474,6 +510,17 @@ def _replaced_findings(control: Any, wanted: preflight.Target, say: Callable[[st
     return DRIFT
 
 
+def _record_state(session: Any, deps: Any, say: Callable[[str], None]) -> int:
+    """Record the stack's ids in the CLI's deployed state, then check each Runtime is on V1."""
+    cloudformation = session.client("cloudformation")
+    resources = stack_state.record(deps.agentcore_dir, cloudformation)
+    say(f"Recorded the stack's ids in meridian_agentcore/{STATE_FILE}.")
+    found = stack_state.platform_findings(cloudformation, resources)
+    for line in found:
+        say(f"DRIFT  {line}")
+    return DRIFT if found else OK
+
+
 def _read_back(control: Any, wanted: preflight.Target, stage: str, deps: Any,
                replaced: bool, say: Callable[[str], None]) -> int:
     gateway_id = preflight.find_gateway_id(control, wanted.gateway_name)
@@ -490,18 +537,30 @@ def _read_back(control: Any, wanted: preflight.Target, stage: str, deps: Any,
     return DRIFT if found or left else OK
 
 
-def _finish(control: Any, wanted: preflight.Target, stage: str, deps: Any, replaced: bool,
-            say: Callable[[str], None]) -> int:
-    """Read the Gateway back, then print the next steps whatever the read-back found.
+def _finish(session: Any, control: Any, wanted: preflight.Target, stage: str, deps: Any,
+            replaced: bool, say: Callable[[str], None]) -> int:
+    """Record the ids and read the Gateway back, then print the next steps whatever that found.
 
-    The deploy has run, so the CLI's state has moved on: the next steps are needed even when the
-    read-back failed, and the stage must not be run again.
+    The deploy has run, so the stack has moved on: the next steps are needed even when the
+    record or the read-back failed, and the stage must not be run again. Each of the two runs
+    whatever the other found; the first failure is raised after the next steps.
     """
-    failure: Exception | None = None
-    try:
-        code = _read_back(control, wanted, stage, deps, replaced, say)
-    except (gateway_release.GatewayError, ClientError, BotoCoreError) as error:
-        failure, code = error, COULD_NOT_RUN
+    failures: list[Exception] = []
+    codes = [OK]
+    for step in (lambda: _record_state(session, deps, say),
+                 lambda: _read_back(control, wanted, stage, deps, replaced, say)):
+        try:
+            codes.append(step())
+        except (gateway_release.GatewayError, stack_state.StackStateError, ClientError,
+                BotoCoreError) as error:
+            failures.append(error)
+            codes.append(COULD_NOT_RUN)
+    if any(isinstance(error, stack_state.StackStateError) for error in failures):
+        say(f"The stack's ids are not recorded in meridian_agentcore/{STATE_FILE}, so the next "
+            "render would build the wrong stage: once the stack can be read, run python "
+            "scripts/release_identity.py record.")
+    code = max(codes)
+    failure = failures[0] if failures else None
     if code != OK:
         say("The deploy finished but the read-back did not pass: do not run this stage again, "
             "the deployed state has moved on. Read the problem above first, then continue:")
@@ -554,12 +613,14 @@ def _steps(stage: str) -> list[str]:
                         if stage == stages.GATEWAY else ""))
     steps = [
         first,
-        f"2. plan, refused unless it is this stage's plan: {' '.join(DIFF_ARGV)}   "
-        "(run in meridian_agentcore)",
+        f"2. synthesize: {' '.join(BUILD_ARGV)}   (run in meridian_agentcore), then the plan, "
+        f"refused unless it is this stage's plan: {' '.join(DIFF_ARGV)}   (run in "
+        f"meridian_agentcore/{CDK_APP})",
         f"3. deploy: {' '.join(DEPLOY_ARGV)}   (run in meridian_agentcore)",
-        "4. read the Gateway back by name once it is READY, and after the first stage check the "
-        "replaced Gateway is gone (the interceptor is attached afterwards, by the gateway "
-        "command)",
+        f"4. record the stack's ids in {STATE_FILE}, check the deployed template sets platform "
+        "version V1 on every Runtime, read the Gateway back by name once it is READY, and after "
+        "the first stage check the replaced Gateway is gone (the interceptor is attached "
+        "afterwards, by the gateway command)",
     ]
     if stage == stages.GATEWAY:
         steps.append(f"5. afterwards, before stage {stages.TARGETS}: {holds_logs.command()}   "
@@ -654,4 +715,4 @@ def run(args: argparse.Namespace, deps: Any, say: Callable[[str], None]) -> int:
         say(note)
     _check_plan(deps, say, stage, mode, first.replacing)
     _deploy(deps, say)
-    return _finish(control, wanted, stage, deps, first.replacing, say)
+    return _finish(session, control, wanted, stage, deps, first.replacing, say)

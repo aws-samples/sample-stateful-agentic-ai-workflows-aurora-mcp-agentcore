@@ -1,4 +1,10 @@
-import { RemovalPolicy, Stack, type StackProps, aws_apprunner as apprunner } from 'aws-cdk-lib';
+import {
+  RemovalPolicy,
+  Stack,
+  type StackProps,
+  Validations,
+  aws_apprunner as apprunner,
+} from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 
 /** The established service's name; changing it replaces the service. */
@@ -86,5 +92,11 @@ export class MeridianWebServiceStack extends Stack {
       },
     });
     this.service.applyRemovalPolicy(RemovalPolicy.RETAIN);
+    Validations.of(this.service).acknowledge({
+      id: 'CloudFormation-Validate::W3697',
+      reason:
+        'App Runner is in maintenance mode since 2026-03-31; this is the established service, ' +
+        'and the Amazon ECS Express Mode stack (-c backendHost=express) is the way off it.',
+    });
   }
 }

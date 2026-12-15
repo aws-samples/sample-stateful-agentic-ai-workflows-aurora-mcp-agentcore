@@ -111,7 +111,7 @@ def test_the_gateway_login_dry_run_says_the_apply_waits_for_the_holds_role_grant
     assert code == 0 and session.created == []
     out = capsys.readouterr().out
     assert "refuses until the MeridianHolds role can read the gateway secret" in out
-    assert "first jwt `agentcore deploy -y`" in out
+    assert "first jwt `agentcore deploy` (release_identity.py deploy)" in out
 
 
 def test_the_gateway_login_is_refused_while_the_holds_role_cannot_read_its_secret(capsys):

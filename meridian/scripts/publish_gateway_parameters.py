@@ -9,8 +9,9 @@ By default /meridian/aurora/secret_arn names the master login's secret. With
 --gateway-login it names the meridian_gateway login's secret instead
 (AURORA_GATEWAY_SECRET_ARN), which is what the MeridianHolds Lambda reads at its next cold
 start. Run it with that flag only in the release that moves the Lambdas off the master login,
-and only after the first jwt ``agentcore deploy -y``: the stack deploy is what lets the holds
-Lambda's role read that secret, and the apply refuses (exit 2, nothing written) until it can.
+and only after the first jwt ``agentcore deploy`` (``release_identity.py deploy``): the stack
+deploy is what lets the holds Lambda's role read that secret, and the apply refuses (exit 2,
+nothing written) until it can.
 
 This changes AWS, so without --apply and the confirmation flag it only prints the three
 parameter names. An apply checks that the credentials belong to the account and Region of
@@ -117,7 +118,8 @@ def _plan(parameters: dict[str, str], gateway_login: bool) -> int:
         print(f"  {name}")
     if gateway_login:
         print("The apply refuses until the MeridianHolds role can read the gateway secret; "
-              "the first jwt `agentcore deploy -y` grants that read, so run it after that deploy.")
+              "the first jwt `agentcore deploy` (release_identity.py deploy) grants that read, "
+              "so run it after that deploy.")
     print("Apply (ASK FIRST): python scripts/publish_gateway_parameters.py"
           + (" --gateway-login" if gateway_login else "")
           + f" --apply {settings.CONFIRM_FLAG}")
@@ -138,7 +140,7 @@ def require_holds_grant(env: Mapping[str, str | None], opened: Any) -> None:
         raise settings.ReleaseConfigError(
             "refusing to point the holds Lambda at the gateway login yet:\n  "
             + "\n  ".join(found)
-            + "\nthe first jwt `agentcore deploy -y` (release_identity.py deploy) grants that "
+            + "\nthe first jwt `agentcore deploy` (release_identity.py deploy) grants that "
               "read; run this command only after it")
 
 

@@ -1,12 +1,19 @@
-import { type AgentCoreProjectSpec } from '@aws/agentcore-cdk';
-import { CfnFunction } from 'aws-cdk-lib/aws-lambda';
-import { Construct } from 'constructs';
+import { type AgentCoreApplication, type AgentCoreProjectSpec } from '@aws/agentcore-cdk';
 
 const BUDGET = 'MERIDIAN_DEFAULT_BUDGET_CEILING_CENTS';
 const AUTH = 'MERIDIAN_AGENTCORE_AUTH';
+/** The Gateway target whose Lambda places, confirms and releases holds. */
+export const HOLDS_TARGET = 'MeridianHolds';
 
-/** The CLI's Lambda compute schema has no environment field. Bind the rendered value here. */
-export function bindHoldBudget(scope: Construct, spec: AgentCoreProjectSpec): void {
+/**
+ * The CLI's Lambda compute schema has no environment field. Give the holds Lambda the identity
+ * mode and fallback budget the Runtimes were rendered with. The first build stage has no holds
+ * target, so there is nothing to bind.
+ */
+export function bindHoldBudget(
+  app: Pick<AgentCoreApplication, 'toolLambdaFunctions'>,
+  spec: AgentCoreProjectSpec
+): void {
   const modes = spec.runtimes.map(runtime => runtime.envVars?.find(v => v.name === AUTH)?.value ?? 'iam');
   const mode = modes[0];
   if (!['iam', 'jwt'].includes(mode) || modes.some(value => value !== mode)) {
@@ -23,10 +30,7 @@ export function bindHoldBudget(scope: Construct, spec: AgentCoreProjectSpec): vo
   ) {
     throw new Error(`Render both Runtimes with the same positive ${BUDGET} before deploying`);
   }
-  for (const node of scope.node.findAll()) {
-    if (node instanceof CfnFunction && node.functionName === `${spec.name}-MeridianHolds`) {
-      node.addPropertyOverride(`Environment.Variables.${BUDGET}`, ceiling);
-      node.addPropertyOverride(`Environment.Variables.${AUTH}`, mode);
-    }
-  }
+  const holds = app.toolLambdaFunctions.get(HOLDS_TARGET);
+  holds?.addEnvironment(BUDGET, ceiling);
+  holds?.addEnvironment(AUTH, mode);
 }

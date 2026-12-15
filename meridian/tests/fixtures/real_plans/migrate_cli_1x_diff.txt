@@ -1,0 +1,649 @@
+AI agent detected
+dist/lib/cdk-stack.js:19:28
+WARNING objectVersion is not defined for S3Code.fromBucket(). The lambda will not be updated automatically if the code in the bucket is updated. This is because CDK/Cloudformation does not track changes on the source S3 Bucket. It is recommended to either use S3Code.fromAsset() instead or set objectVersion. (Construct Annotations)
+   AgentCore-meridianv2-default/Application/LambdaToolTargetMeridianHolds/CodeAsset/ZipAsset/AssetBucket
+   Acknowledge with 'Annotation::@aws-cdk/aws-lambda:codeFromBucketObjectVersionNotSpecified'
+Stack AgentCore-meridianv2-default
+IAM Statement Changes
+┌───┬──────────────────────────────────────────────────────────────────────────────────────────────────────────┬────────┬───────────────────────────────────────────────────┬────────────────────────────────────────────────────────────────────────────┬─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│   │ Resource                                                                                                 │ Effect │ Action                                            │ Principal                                                                  │ Condition                                                                                                               │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ - │ ${Application/GatewayMeridianAuroraJwt/Resource.GatewayArn}                                              │ Allow  │ bedrock-agentcore:AuthorizeAction                 │ AWS:${Application/GatewayMeridianAuroraJwt/Resource/ServiceRole}           │                                                                                                                         │
+│   │ ${Application/PolicyEngineMeridianGovernance/Resource.PolicyEngineArn}                                   │        │ bedrock-agentcore:GetPolicyEngine                 │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:PartiallyAuthorizeActions       │                                                                            │                                                                                                                         │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ + │ ${Application/GatewayMeridianAuroraJwt/Resource/ServiceRole.Arn}                                         │ Allow  │ sts:AssumeRole                                    │ Service:bedrock-agentcore.amazonaws.com                                    │ "StringEquals": {                                                                                                       │
+│   │                                                                                                          │        │                                                   │                                                                            │   "aws:SourceAccount": "123456789012"                                                                                   │
+│   │                                                                                                          │        │                                                   │                                                                            │ },                                                                                                                      │
+│   │                                                                                                          │        │                                                   │                                                                            │ "ArnLike": {                                                                                                            │
+│   │                                                                                                          │        │                                                   │                                                                            │   "aws:SourceArn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:gateway/meridianv2-meridian-aurora-jwt-??????????" │
+│   │                                                                                                          │        │                                                   │                                                                            │ }                                                                                                                       │
+│ - │ ${Application/GatewayMeridianAuroraJwt/Resource/ServiceRole.Arn}                                         │ Allow  │ sts:AssumeRole                                    │ Service:bedrock-agentcore.amazonaws.com                                    │                                                                                                                         │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ + │ ${Application/MemoryMeridianSession/Resource/ServiceRole.Arn}                                            │ Allow  │ sts:AssumeRole                                    │ Service:bedrock-agentcore.amazonaws.com                                    │ "StringEquals": {                                                                                                       │
+│   │                                                                                                          │        │                                                   │                                                                            │   "aws:SourceAccount": "123456789012"                                                                                   │
+│   │                                                                                                          │        │                                                   │                                                                            │ },                                                                                                                      │
+│   │                                                                                                          │        │                                                   │                                                                            │ "ArnLike": {                                                                                                            │
+│   │                                                                                                          │        │                                                   │                                                                            │   "aws:SourceArn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:memory/meridianv2_meridian_session*"               │
+│   │                                                                                                          │        │                                                   │                                                                            │ }                                                                                                                       │
+│ - │ ${Application/MemoryMeridianSession/Resource/ServiceRole.Arn}                                            │ Allow  │ sts:AssumeRole                                    │ Service:bedrock-agentcore.amazonaws.com                                    │                                                                                                                         │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ - │ ${Application/PolicyEngineMeridianGovernance/Resource.PolicyEngineArn}                                   │ Allow  │ bedrock-agentcore:AuthorizeAction                 │ AWS:${Application/GatewayMeridianAuroraJwt/Resource/ServiceRole}           │                                                                                                                         │
+│   │ arn:aws:bedrock-agentcore:us-east-1:123456789012:gateway/*                                               │        │ bedrock-agentcore:GetPolicyEngine                 │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:PartiallyAuthorizeActions       │                                                                            │                                                                                                                         │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ + │ ${Application/PolicyEngineMeridianGovernance/Resource.PolicyEngineArn}                                   │ Allow  │ bedrock-agentcore:AuthorizeAction                 │ AWS:${Application/GatewayMeridianAuroraJwt/Resource/ServiceRole}           │                                                                                                                         │
+│   │ arn:aws:bedrock-agentcore:us-east-1:123456789012:gateway/meridianv2-meridian-aurora-jwt-??????????       │        │ bedrock-agentcore:GetPolicyEngine                 │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:PartiallyAuthorizeActions       │                                                                            │                                                                                                                         │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ + │ ${Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole.Arn}                               │ Allow  │ sts:AssumeRole                                    │ Service:bedrock-agentcore.amazonaws.com                                    │ "StringEquals": {                                                                                                       │
+│   │                                                                                                          │        │                                                   │                                                                            │   "aws:SourceAccount": "123456789012"                                                                                   │
+│   │                                                                                                          │        │                                                   │                                                                            │ },                                                                                                                      │
+│   │                                                                                                          │        │                                                   │                                                                            │ "ArnLike": {                                                                                                            │
+│   │                                                                                                          │        │                                                   │                                                                            │   "aws:SourceArn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/meridianv2_MeridianConcierge*"             │
+│   │                                                                                                          │        │                                                   │                                                                            │ }                                                                                                                       │
+│ - │ ${Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole.Arn}                               │ Allow  │ sts:AssumeRole                                    │ Service:bedrock-agentcore.amazonaws.com                                    │                                                                                                                         │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ + │ ${Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole.Arn}                                │ Allow  │ sts:AssumeRole                                    │ Service:bedrock-agentcore.amazonaws.com                                    │ "StringEquals": {                                                                                                       │
+│   │                                                                                                          │        │                                                   │                                                                            │   "aws:SourceAccount": "123456789012"                                                                                   │
+│   │                                                                                                          │        │                                                   │                                                                            │ },                                                                                                                      │
+│   │                                                                                                          │        │                                                   │                                                                            │ "ArnLike": {                                                                                                            │
+│   │                                                                                                          │        │                                                   │                                                                            │   "aws:SourceArn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/meridianv2_MeridianWorkflow*"              │
+│   │                                                                                                          │        │                                                   │                                                                            │ }                                                                                                                       │
+│ - │ ${Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole.Arn}                                │ Allow  │ sts:AssumeRole                                    │ Service:bedrock-agentcore.amazonaws.com                                    │                                                                                                                         │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ + │ *                                                                                                        │ Allow  │ xray:GetSamplingRules                             │ AWS:${Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole} │                                                                                                                         │
+│   │                                                                                                          │        │ xray:GetSamplingTargets                           │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ xray:PutTelemetryRecords                          │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ xray:PutTraceSegments                             │                                                                            │                                                                                                                         │
+│ + │ *                                                                                                        │ Allow  │ cloudwatch:PutMetricData                          │ AWS:${Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole} │ "StringEquals": {                                                                                                       │
+│   │                                                                                                          │        │                                                   │                                                                            │   "cloudwatch:namespace": "bedrock-agentcore"                                                                           │
+│   │                                                                                                          │        │                                                   │                                                                            │ }                                                                                                                       │
+│ + │ *                                                                                                        │ Allow  │ xray:GetSamplingRules                             │ AWS:${Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole}  │                                                                                                                         │
+│   │                                                                                                          │        │ xray:GetSamplingTargets                           │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ xray:PutTelemetryRecords                          │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ xray:PutTraceSegments                             │                                                                            │                                                                                                                         │
+│ + │ *                                                                                                        │ Allow  │ cloudwatch:PutMetricData                          │ AWS:${Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole}  │ "StringEquals": {                                                                                                       │
+│   │                                                                                                          │        │                                                   │                                                                            │   "cloudwatch:namespace": "bedrock-agentcore"                                                                           │
+│   │                                                                                                          │        │                                                   │                                                                            │ }                                                                                                                       │
+│ - │ *                                                                                                        │ Allow  │ logs:DescribeLogGroups                            │ AWS:${Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole} │                                                                                                                         │
+│   │                                                                                                          │        │ xray:PutTelemetryRecords                          │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ xray:PutTraceSegments                             │                                                                            │                                                                                                                         │
+│ - │ *                                                                                                        │ Allow  │ logs:DescribeLogGroups                            │ AWS:${Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole}  │                                                                                                                         │
+│   │                                                                                                          │        │ xray:PutTelemetryRecords                          │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ xray:PutTraceSegments                             │                                                                            │                                                                                                                         │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ - │ arn:aws:bedrock-agentcore:*:*:configuration-bundle/*                                                     │ Allow  │ bedrock-agentcore:CreateConfigurationBundle       │ AWS:${Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole} │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:DeleteConfigurationBundle       │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:GetConfigurationBundle          │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:GetConfigurationBundleVersion   │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:ListConfigurationBundleVersions │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:ListConfigurationBundles        │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:UpdateConfigurationBundle       │                                                                            │                                                                                                                         │
+│ - │ arn:aws:bedrock-agentcore:*:*:configuration-bundle/*                                                     │ Allow  │ bedrock-agentcore:CreateConfigurationBundle       │ AWS:${Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole}  │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:DeleteConfigurationBundle       │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:GetConfigurationBundle          │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:GetConfigurationBundleVersion   │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:ListConfigurationBundleVersions │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:ListConfigurationBundles        │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:UpdateConfigurationBundle       │                                                                            │                                                                                                                         │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ + │ arn:aws:bedrock-agentcore:us-east-1:123456789012:configuration-bundle/*                                  │ Allow  │ bedrock-agentcore:GetConfigurationBundle          │ AWS:${Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole} │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:GetConfigurationBundleVersion   │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:ListConfigurationBundleVersions │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:ListConfigurationBundles        │                                                                            │                                                                                                                         │
+│ + │ arn:aws:bedrock-agentcore:us-east-1:123456789012:configuration-bundle/*                                  │ Allow  │ bedrock-agentcore:GetConfigurationBundle          │ AWS:${Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole}  │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:GetConfigurationBundleVersion   │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:ListConfigurationBundleVersions │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:ListConfigurationBundles        │                                                                            │                                                                                                                         │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ + │ arn:aws:bedrock-agentcore:us-east-1:123456789012:workload-identity-directory/default                     │ Allow  │ bedrock-agentcore:GetWorkloadAccessToken          │ AWS:${Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole} │                                                                                                                         │
+│   │ arn:aws:bedrock-agentcore:us-east-1:123456789012:workload-identity-directory/default/workload-identity/* │        │ bedrock-agentcore:GetWorkloadAccessTokenForJWT    │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:GetWorkloadAccessTokenForUserId │                                                                            │                                                                                                                         │
+│ + │ arn:aws:bedrock-agentcore:us-east-1:123456789012:workload-identity-directory/default                     │ Allow  │ bedrock-agentcore:GetWorkloadAccessToken          │ AWS:${Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole}  │                                                                                                                         │
+│   │ arn:aws:bedrock-agentcore:us-east-1:123456789012:workload-identity-directory/default/workload-identity/* │        │ bedrock-agentcore:GetWorkloadAccessTokenForJWT    │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ bedrock-agentcore:GetWorkloadAccessTokenForUserId │                                                                            │                                                                                                                         │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ + │ arn:aws:logs:us-east-1:123456789012:log-group:*                                                          │ Allow  │ logs:DescribeLogGroups                            │ AWS:${Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole} │                                                                                                                         │
+│ + │ arn:aws:logs:us-east-1:123456789012:log-group:*                                                          │ Allow  │ logs:DescribeLogGroups                            │ AWS:${Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole}  │                                                                                                                         │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ + │ arn:aws:logs:us-east-1:123456789012:log-group:/aws/bedrock-agentcore/runtimes/*                          │ Allow  │ logs:CreateLogGroup                               │ AWS:${Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole} │                                                                                                                         │
+│   │                                                                                                          │        │ logs:DescribeLogStreams                           │                                                                            │                                                                                                                         │
+│ + │ arn:aws:logs:us-east-1:123456789012:log-group:/aws/bedrock-agentcore/runtimes/*                          │ Allow  │ logs:FilterLogEvents                              │ AWS:${Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole} │                                                                                                                         │
+│   │                                                                                                          │        │ logs:GetLogEvents                                 │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ logs:PutResourcePolicy                            │                                                                            │                                                                                                                         │
+│ + │ arn:aws:logs:us-east-1:123456789012:log-group:/aws/bedrock-agentcore/runtimes/*                          │ Allow  │ logs:CreateLogGroup                               │ AWS:${Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole}  │                                                                                                                         │
+│   │                                                                                                          │        │ logs:DescribeLogStreams                           │                                                                            │                                                                                                                         │
+│ + │ arn:aws:logs:us-east-1:123456789012:log-group:/aws/bedrock-agentcore/runtimes/*                          │ Allow  │ logs:FilterLogEvents                              │ AWS:${Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole}  │                                                                                                                         │
+│   │                                                                                                          │        │ logs:GetLogEvents                                 │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ logs:PutResourcePolicy                            │                                                                            │                                                                                                                         │
+│ - │ arn:aws:logs:us-east-1:123456789012:log-group:/aws/bedrock-agentcore/runtimes/*                          │ Allow  │ logs:CreateLogGroup                               │ AWS:${Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole} │                                                                                                                         │
+│   │                                                                                                          │        │ logs:CreateLogStream                              │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ logs:DescribeLogStreams                           │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ logs:FilterLogEvents                              │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ logs:GetLogEvents                                 │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ logs:PutLogEvents                                 │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ logs:PutResourcePolicy                            │                                                                            │                                                                                                                         │
+│ - │ arn:aws:logs:us-east-1:123456789012:log-group:/aws/bedrock-agentcore/runtimes/*                          │ Allow  │ logs:CreateLogGroup                               │ AWS:${Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole}  │                                                                                                                         │
+│   │                                                                                                          │        │ logs:CreateLogStream                              │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ logs:DescribeLogStreams                           │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ logs:FilterLogEvents                              │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ logs:GetLogEvents                                 │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ logs:PutLogEvents                                 │                                                                            │                                                                                                                         │
+│   │                                                                                                          │        │ logs:PutResourcePolicy                            │                                                                            │                                                                                                                         │
+├───┼──────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼───────────────────────────────────────────────────┼────────────────────────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ + │ arn:aws:logs:us-east-1:123456789012:log-group:/aws/bedrock-agentcore/runtimes/*:log-stream:*             │ Allow  │ logs:CreateLogStream                              │ AWS:${Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole} │                                                                                                                         │
+│   │                                                                                                          │        │ logs:PutLogEvents                                 │                                                                            │                                                                                                                         │
+│ + │ arn:aws:logs:us-east-1:123456789012:log-group:/aws/bedrock-agentcore/runtimes/*:log-stream:*             │ Allow  │ logs:CreateLogStream                              │ AWS:${Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole}  │                                                                                                                         │
+│   │                                                                                                          │        │ logs:PutLogEvents                                 │                                                                            │                                                                                                                         │
+└───┴──────────────────────────────────────────────────────────────────────────────────────────────────────────┴────────┴───────────────────────────────────────────────────┴────────────────────────────────────────────────────────────────────────────┴─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+(NOTE: There may be security-related changes not in this list. See https://github.com/aws/aws-cdk/issues/1299)
+
+Metadata
+[+] Metadata agentcore:builds: {"runtime/MeridianConcierge":"CodeZip","runtime/MeridianWorkflow":"CodeZip"}
+
+Resources
+[-] AWS::IAM::Policy Mcp/GatewayMeridianAuroraJwt/Role/DefaultPolicy McpGatewayMeridianAuroraJwtRoleDefaultPolicy0319B3CF destroy
+[+] AWS::IAM::Policy Application/GatewayMeridianAuroraJwt/Resource/ServiceRole/DefaultPolicy ApplicationGatewayMeridianAuroraJwtServiceRoleDefaultPolicy0524F6A4
+[+] AWS::IAM::Policy Application/GatewayMeridianAuroraJwt/PolicyEngineAccess ApplicationGatewayMeridianAuroraJwtPolicyEngineAccess306AED89
+[~] AWS::BedrockAgentCore::Runtime Application/RuntimeMeridianConcierge/Runtime/Resource ApplicationRuntimeMeridianConciergeRuntime32E95B2E
+ ├─ [~] AgentRuntimeArtifact
+ │   └─ [~] .CodeConfiguration:
+ │       └─ [~] .Code:
+ │           └─ [~] .S3:
+ │               └─ [~] .Prefix:
+ │                   ├─ [-] c1db13ab836db24060490c83b83c089adb1ce9e6e1899d81e02d398cec22e6b1.zip
+ │                   └─ [+] 1bbcad29320f20847a515cc854063cda0ddaea20cdcff45eb6b5e0e9ee15fbd4.zip
+ ├─ [~] EnvironmentVariables
+ │   ├─ [+] Added: .AGENTCORE_GATEWAY_MERIDIAN_AURORA_JWT_ARN
+ │   └─ [+] Added: .MEMORY_MERIDIAN_SESSION_ARN
+ ├─ [+] LifecycleConfiguration
+ │   └─ {"IdleRuntimeSessionTimeout":900,"MaxLifetime":28800}
+ ├─ [+] ProtocolConfiguration
+ │   └─ HTTP
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Application/AgentMeridianConcierge/Runtime/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/RuntimeMeridianConcierge/Runtime/Resource/Resource
+[~] AWS::IAM::Role Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole ApplicationRuntimeMeridianConciergeRuntimeExecutionRole50EDD504
+ ├─ [~] AssumeRolePolicyDocument
+ │   └─ [~] .Statement:
+ │       └─ @@ -1,6 +1,14 @@
+ │          [ ] [
+ │          [ ]   {
+ │          [ ]     "Action": "sts:AssumeRole",
+ │          [+]     "Condition": {
+ │          [+]       "StringEquals": {
+ │          [+]         "aws:SourceAccount": "123456789012"
+ │          [+]       },
+ │          [+]       "ArnLike": {
+ │          [+]         "aws:SourceArn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/meridianv2_MeridianConcierge*"
+ │          [+]       }
+ │          [+]     },
+ │          [ ]     "Effect": "Allow",
+ │          [ ]     "Principal": {
+ │          [ ]       "Service": "bedrock-agentcore.amazonaws.com"
+ ├─ [~] Description
+ │   ├─ [-] AgentCore Runtime execution role
+ │   └─ [+] Execution role for Bedrock Agent Core Runtime
+ ├─ [+] MaxSessionDuration
+ │   └─ 28800
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Application/AgentMeridianConcierge/Runtime/ExecutionRole/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole/Resource
+[~] AWS::IAM::Policy Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole/DefaultPolicy ApplicationRuntimeMeridianConciergeRuntimeExecutionRoleDefaultPolicy2D51BA96
+ ├─ [~] PolicyDocument
+ │   └─ [~] .Statement:
+ │       └─ @@ -1,21 +1,67 @@
+ │          [ ] [
+ │          [ ]   {
+ │          [ ]     "Action": [
+ │          [-]       "logs:DescribeLogGroups",
+ │          [+]       "logs:CreateLogGroup",
+ │          [+]       "logs:DescribeLogStreams"
+ │          [+]     ],
+ │          [+]     "Effect": "Allow",
+ │          [+]     "Resource": "arn:aws:logs:us-east-1:123456789012:log-group:/aws/bedrock-agentcore/runtimes/*",
+ │          [+]     "Sid": "LogGroupAccess"
+ │          [+]   },
+ │          [+]   {
+ │          [+]     "Action": "logs:DescribeLogGroups",
+ │          [+]     "Effect": "Allow",
+ │          [+]     "Resource": "arn:aws:logs:us-east-1:123456789012:log-group:*",
+ │          [+]     "Sid": "DescribeLogGroups"
+ │          [+]   },
+ │          [+]   {
+ │          [+]     "Action": [
+ │          [+]       "logs:CreateLogStream",
+ │          [+]       "logs:PutLogEvents"
+ │          [+]     ],
+ │          [+]     "Effect": "Allow",
+ │          [+]     "Resource": "arn:aws:logs:us-east-1:123456789012:log-group:/aws/bedrock-agentcore/runtimes/*:log-stream:*",
+ │          [+]     "Sid": "LogStreamAccess"
+ │          [+]   },
+ │          [+]   {
+ │          [+]     "Action": [
+ │          [+]       "xray:GetSamplingRules",
+ │          [+]       "xray:GetSamplingTargets",
+ │          [ ]       "xray:PutTelemetryRecords",
+ │          [ ]       "xray:PutTraceSegments"
+ │          [ ]     ],
+ │          [ ]     "Effect": "Allow",
+ │          [-]     "Resource": "*"
+ │          [+]     "Resource": "*",
+ │          [+]     "Sid": "XRayAccess"
+ │          [ ]   },
+ │          [ ]   {
+ │          [+]     "Action": "cloudwatch:PutMetricData",
+ │          [+]     "Condition": {
+ │          [+]       "StringEquals": {
+ │          [+]         "cloudwatch:namespace": "bedrock-agentcore"
+ │          [+]       }
+ │          [+]     },
+ │          [+]     "Effect": "Allow",
+ │          [+]     "Resource": "*",
+ │          [+]     "Sid": "CloudWatchMetrics"
+ │          [+]   },
+ │          [+]   {
+ │          [ ]     "Action": [
+ │          [-]       "logs:CreateLogGroup",
+ │          [-]       "logs:CreateLogStream",
+ │          [-]       "logs:DescribeLogStreams",
+ │          [+]       "bedrock-agentcore:GetWorkloadAccessToken",
+ │          [+]       "bedrock-agentcore:GetWorkloadAccessTokenForJWT",
+ │          [+]       "bedrock-agentcore:GetWorkloadAccessTokenForUserId"
+ │          [+]     ],
+ │          [+]     "Effect": "Allow",
+ │          [+]     "Resource": [
+ │          [+]       "arn:aws:bedrock-agentcore:us-east-1:123456789012:workload-identity-directory/default",
+ │          [+]       "arn:aws:bedrock-agentcore:us-east-1:123456789012:workload-identity-directory/default/workload-identity/*"
+ │          [+]     ],
+ │          [+]     "Sid": "GetAgentAccessToken"
+ │          [+]   },
+ │          [+]   {
+ │          [+]     "Action": [
+ │          [ ]       "logs:FilterLogEvents",
+ │          [ ]       "logs:GetLogEvents",
+ │          [-]       "logs:PutLogEvents",
+ │          [ ]       "logs:PutResourcePolicy"
+ │          [ ]     ],
+ │          [ ]     "Effect": "Allow",
+ │          @@ -23,16 +69,13 @@
+ │          [ ] },
+ │          [ ] {
+ │          [ ]   "Action": [
+ │          [-]     "bedrock-agentcore:CreateConfigurationBundle",
+ │          [-]     "bedrock-agentcore:DeleteConfigurationBundle",
+ │          [ ]     "bedrock-agentcore:GetConfigurationBundle",
+ │          [ ]     "bedrock-agentcore:GetConfigurationBundleVersion",
+ │          [ ]     "bedrock-agentcore:ListConfigurationBundleVersions",
+ │          [-]     "bedrock-agentcore:ListConfigurationBundles",
+ │          [-]     "bedrock-agentcore:UpdateConfigurationBundle"
+ │          [+]     "bedrock-agentcore:ListConfigurationBundles"
+ │          [ ]   ],
+ │          [ ]   "Effect": "Allow",
+ │          [-]   "Resource": "arn:aws:bedrock-agentcore:*:*:configuration-bundle/*"
+ │          [+]   "Resource": "arn:aws:bedrock-agentcore:us-east-1:123456789012:configuration-bundle/*"
+ │          [ ] },
+ │          [ ] {
+ │          [ ]   "Action": [
+ ├─ [~] PolicyName
+ │   ├─ [-] ApplicationAgentMeridianConciergeRuntimeExecutionRoleDefaultPolicyEAD1A989
+ │   └─ [+] ApplicationRuntimeMeridianConciergeRuntimeExecutionRoleDefaultPolicy2D51BA96
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Application/AgentMeridianConcierge/Runtime/ExecutionRole/DefaultPolicy/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/RuntimeMeridianConcierge/Runtime/Resource/ExecutionRole/DefaultPolicy/Resource
+[~] AWS::BedrockAgentCore::Runtime Application/RuntimeMeridianWorkflow/Runtime/Resource ApplicationRuntimeMeridianWorkflowRuntime8DE7C60A
+ ├─ [~] AgentRuntimeArtifact
+ │   └─ [~] .CodeConfiguration:
+ │       └─ [~] .Code:
+ │           └─ [~] .S3:
+ │               └─ [~] .Prefix:
+ │                   ├─ [-] 8c09b37123eb0d9dcec63788149e576b1614ed481ad002512d0a47a09cbf59fc.zip
+ │                   └─ [+] 042896dc1966b8a6214e5383aba5b8b931cfa049d17aafa37eb8a77c859b95da.zip
+ ├─ [~] EnvironmentVariables
+ │   ├─ [+] Added: .AGENTCORE_GATEWAY_MERIDIAN_AURORA_JWT_ARN
+ │   └─ [+] Added: .MEMORY_MERIDIAN_SESSION_ARN
+ ├─ [+] ProtocolConfiguration
+ │   └─ HTTP
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Application/AgentMeridianWorkflow/Runtime/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/RuntimeMeridianWorkflow/Runtime/Resource/Resource
+[~] AWS::IAM::Role Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole ApplicationRuntimeMeridianWorkflowRuntimeExecutionRole9DFF1D73
+ ├─ [~] AssumeRolePolicyDocument
+ │   └─ [~] .Statement:
+ │       └─ @@ -1,6 +1,14 @@
+ │          [ ] [
+ │          [ ]   {
+ │          [ ]     "Action": "sts:AssumeRole",
+ │          [+]     "Condition": {
+ │          [+]       "StringEquals": {
+ │          [+]         "aws:SourceAccount": "123456789012"
+ │          [+]       },
+ │          [+]       "ArnLike": {
+ │          [+]         "aws:SourceArn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/meridianv2_MeridianWorkflow*"
+ │          [+]       }
+ │          [+]     },
+ │          [ ]     "Effect": "Allow",
+ │          [ ]     "Principal": {
+ │          [ ]       "Service": "bedrock-agentcore.amazonaws.com"
+ ├─ [~] Description
+ │   ├─ [-] AgentCore Runtime execution role
+ │   └─ [+] Execution role for Bedrock Agent Core Runtime
+ ├─ [+] MaxSessionDuration
+ │   └─ 28800
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Application/AgentMeridianWorkflow/Runtime/ExecutionRole/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole/Resource
+[~] AWS::IAM::Policy Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole/DefaultPolicy ApplicationRuntimeMeridianWorkflowRuntimeExecutionRoleDefaultPolicy246CDA8A
+ ├─ [~] PolicyDocument
+ │   └─ [~] .Statement:
+ │       └─ @@ -1,21 +1,67 @@
+ │          [ ] [
+ │          [ ]   {
+ │          [ ]     "Action": [
+ │          [-]       "logs:DescribeLogGroups",
+ │          [+]       "logs:CreateLogGroup",
+ │          [+]       "logs:DescribeLogStreams"
+ │          [+]     ],
+ │          [+]     "Effect": "Allow",
+ │          [+]     "Resource": "arn:aws:logs:us-east-1:123456789012:log-group:/aws/bedrock-agentcore/runtimes/*",
+ │          [+]     "Sid": "LogGroupAccess"
+ │          [+]   },
+ │          [+]   {
+ │          [+]     "Action": "logs:DescribeLogGroups",
+ │          [+]     "Effect": "Allow",
+ │          [+]     "Resource": "arn:aws:logs:us-east-1:123456789012:log-group:*",
+ │          [+]     "Sid": "DescribeLogGroups"
+ │          [+]   },
+ │          [+]   {
+ │          [+]     "Action": [
+ │          [+]       "logs:CreateLogStream",
+ │          [+]       "logs:PutLogEvents"
+ │          [+]     ],
+ │          [+]     "Effect": "Allow",
+ │          [+]     "Resource": "arn:aws:logs:us-east-1:123456789012:log-group:/aws/bedrock-agentcore/runtimes/*:log-stream:*",
+ │          [+]     "Sid": "LogStreamAccess"
+ │          [+]   },
+ │          [+]   {
+ │          [+]     "Action": [
+ │          [+]       "xray:GetSamplingRules",
+ │          [+]       "xray:GetSamplingTargets",
+ │          [ ]       "xray:PutTelemetryRecords",
+ │          [ ]       "xray:PutTraceSegments"
+ │          [ ]     ],
+ │          [ ]     "Effect": "Allow",
+ │          [-]     "Resource": "*"
+ │          [+]     "Resource": "*",
+ │          [+]     "Sid": "XRayAccess"
+ │          [ ]   },
+ │          [ ]   {
+ │          [+]     "Action": "cloudwatch:PutMetricData",
+ │          [+]     "Condition": {
+ │          [+]       "StringEquals": {
+ │          [+]         "cloudwatch:namespace": "bedrock-agentcore"
+ │          [+]       }
+ │          [+]     },
+ │          [+]     "Effect": "Allow",
+ │          [+]     "Resource": "*",
+ │          [+]     "Sid": "CloudWatchMetrics"
+ │          [+]   },
+ │          [+]   {
+ │          [ ]     "Action": [
+ │          [-]       "logs:CreateLogGroup",
+ │          [-]       "logs:CreateLogStream",
+ │          [-]       "logs:DescribeLogStreams",
+ │          [+]       "bedrock-agentcore:GetWorkloadAccessToken",
+ │          [+]       "bedrock-agentcore:GetWorkloadAccessTokenForJWT",
+ │          [+]       "bedrock-agentcore:GetWorkloadAccessTokenForUserId"
+ │          [+]     ],
+ │          [+]     "Effect": "Allow",
+ │          [+]     "Resource": [
+ │          [+]       "arn:aws:bedrock-agentcore:us-east-1:123456789012:workload-identity-directory/default",
+ │          [+]       "arn:aws:bedrock-agentcore:us-east-1:123456789012:workload-identity-directory/default/workload-identity/*"
+ │          [+]     ],
+ │          [+]     "Sid": "GetAgentAccessToken"
+ │          [+]   },
+ │          [+]   {
+ │          [+]     "Action": [
+ │          [ ]       "logs:FilterLogEvents",
+ │          [ ]       "logs:GetLogEvents",
+ │          [-]       "logs:PutLogEvents",
+ │          [ ]       "logs:PutResourcePolicy"
+ │          [ ]     ],
+ │          [ ]     "Effect": "Allow",
+ │          @@ -23,16 +69,13 @@
+ │          [ ] },
+ │          [ ] {
+ │          [ ]   "Action": [
+ │          [-]     "bedrock-agentcore:CreateConfigurationBundle",
+ │          [-]     "bedrock-agentcore:DeleteConfigurationBundle",
+ │          [ ]     "bedrock-agentcore:GetConfigurationBundle",
+ │          [ ]     "bedrock-agentcore:GetConfigurationBundleVersion",
+ │          [ ]     "bedrock-agentcore:ListConfigurationBundleVersions",
+ │          [-]     "bedrock-agentcore:ListConfigurationBundles",
+ │          [-]     "bedrock-agentcore:UpdateConfigurationBundle"
+ │          [+]     "bedrock-agentcore:ListConfigurationBundles"
+ │          [ ]   ],
+ │          [ ]   "Effect": "Allow",
+ │          [-]   "Resource": "arn:aws:bedrock-agentcore:*:*:configuration-bundle/*"
+ │          [+]   "Resource": "arn:aws:bedrock-agentcore:us-east-1:123456789012:configuration-bundle/*"
+ │          [ ] },
+ │          [ ] {
+ │          [ ]   "Action": [
+ ├─ [~] PolicyName
+ │   ├─ [-] ApplicationAgentMeridianWorkflowRuntimeExecutionRoleDefaultPolicyD526FD73
+ │   └─ [+] ApplicationRuntimeMeridianWorkflowRuntimeExecutionRoleDefaultPolicy246CDA8A
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Application/AgentMeridianWorkflow/Runtime/ExecutionRole/DefaultPolicy/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/RuntimeMeridianWorkflow/Runtime/Resource/ExecutionRole/DefaultPolicy/Resource
+[~] AWS::BedrockAgentCore::Memory Application/MemoryMeridianSession/Resource/Memory ApplicationMemoryMeridianSessionMemoryBAA26222
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Application/MemoryMeridianSession/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/MemoryMeridianSession/Resource/Memory
+[~] AWS::IAM::Role Application/MemoryMeridianSession/Resource/ServiceRole ApplicationMemoryMeridianSessionServiceRoleF0CAB8AF
+ ├─ [~] AssumeRolePolicyDocument
+ │   └─ [~] .Statement:
+ │       └─ @@ -1,6 +1,14 @@
+ │          [ ] [
+ │          [ ]   {
+ │          [ ]     "Action": "sts:AssumeRole",
+ │          [+]     "Condition": {
+ │          [+]       "StringEquals": {
+ │          [+]         "aws:SourceAccount": "123456789012"
+ │          [+]       },
+ │          [+]       "ArnLike": {
+ │          [+]         "aws:SourceArn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:memory/meridianv2_meridian_session*"
+ │          [+]       }
+ │          [+]     },
+ │          [ ]     "Effect": "Allow",
+ │          [ ]     "Principal": {
+ │          [ ]       "Service": "bedrock-agentcore.amazonaws.com"
+ ├─ [-] Description
+ │   └─ AgentCore Memory execution role
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Application/MemoryMeridianSession/ExecutionRole/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/MemoryMeridianSession/Resource/ServiceRole/Resource
+[~] AWS::BedrockAgentCore::PolicyEngine Application/PolicyEngineMeridianGovernance/Resource ApplicationPolicyEngineMeridianGovernanceA32149F3
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Application/PolicyEngineMeridianGovernance/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/PolicyEngineMeridianGovernance/Resource/Resource
+[~] AWS::BedrockAgentCore::Policy Application/PolicyEngineMeridianGovernance/Policymeridian_booking_governance ApplicationPolicyEngineMeridianGovernancePolicymeridianbookinggovernance36B23D45
+ └─ [-] DependsOn
+     └─ ["ApplicationPolicyEngineMeridianGovernanceA32149F3"]
+[~] AWS::BedrockAgentCore::Policy Application/PolicyEngineMeridianGovernance/Policymeridian_hold_governance ApplicationPolicyEngineMeridianGovernancePolicymeridianholdgovernance1415EA29
+ └─ [-] DependsOn
+     └─ ["ApplicationPolicyEngineMeridianGovernanceA32149F3"]
+[~] AWS::BedrockAgentCore::Policy Application/PolicyEngineMeridianGovernance/Policymeridian_read_tools ApplicationPolicyEngineMeridianGovernancePolicymeridianreadtools749E061A
+ └─ [-] DependsOn
+     └─ ["ApplicationPolicyEngineMeridianGovernanceA32149F3"]
+[~] AWS::BedrockAgentCore::Policy Application/PolicyEngineMeridianGovernance/Policymeridian_release_governance ApplicationPolicyEngineMeridianGovernancePolicymeridianreleasegovernance4F5FEA1F
+ └─ [-] DependsOn
+     └─ ["ApplicationPolicyEngineMeridianGovernanceA32149F3"]
+[~] AWS::BedrockAgentCore::Policy Application/PolicyEngineMeridianGovernance/Policymeridian_traveler_binding ApplicationPolicyEngineMeridianGovernancePolicymeridiantravelerbinding779A4EDB
+ └─ [-] DependsOn
+     └─ ["ApplicationPolicyEngineMeridianGovernanceA32149F3"]
+[~] AWS::BedrockAgentCore::Gateway Application/GatewayMeridianAuroraJwt/Resource ApplicationGatewayMeridianAuroraJwt37AA3B8F
+ ├─ [~] DependsOn
+ │   └─ @@ -1,4 +1,5 @@
+ │      [ ] [
+ │      [+]   "ApplicationGatewayMeridianAuroraJwtPolicyEngineAccess306AED89",
+ │      [ ]   "ApplicationPolicyEngineMeridianGovernanceA32149F3",
+ │      [ ]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianbookinggovernance36B23D45",
+ │      [ ]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianholdgovernance1415EA29",
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Mcp/GatewayMeridianAuroraJwt/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/GatewayMeridianAuroraJwt/Resource/Resource
+[~] AWS::Lambda::Function Application/LambdaToolTargetMeridianHolds/Function ApplicationLambdaToolTargetMeridianHoldsFunctionD09AF3B2
+ ├─ [~] Code
+ │   └─ [~] .S3Key:
+ │       ├─ [-] dba0082ec68e72d47fa926dcc91fb9b00961ceb4342554a0c2aa567144a5a6d3.zip
+ │       └─ [+] dfd5922f5aa9441e95d21ed58bb9f2209a004912a1232e89f75f725bd37f3d4a.zip
+ ├─ [~] DependsOn
+ │   └─ @@ -1,9 +1,3 @@
+ │      [ ] [
+ │      [-]   "ApplicationLambdaToolTargetMeridianHoldsRoleC5FAD497",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernanceA32149F3",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianbookinggovernance36B23D45",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianholdgovernance1415EA29",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianreadtools749E061A",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianreleasegovernance4F5FEA1F",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridiantravelerbinding779A4EDB"
+ │      [+]   "ApplicationLambdaToolTargetMeridianHoldsRoleC5FAD497"
+ │      [ ] ]
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Mcp/GatewayMeridianAuroraJwt/LambdaMeridianHolds/Function/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/LambdaToolTargetMeridianHolds/Function/Resource
+[~] AWS::Logs::LogGroup Application/LambdaToolTargetMeridianHolds/Function/LogGroup ApplicationLambdaToolTargetMeridianHoldsFunctionLogGroupD91404A5
+ ├─ [-] DependsOn
+ │   └─ ["ApplicationPolicyEngineMeridianGovernanceA32149F3","ApplicationPolicyEngineMeridianGovernancePolicymeridianbookinggovernance36B23D45","ApplicationPolicyEngineMeridianGovernancePolicymeridianholdgovernance1415EA29","ApplicationPolicyEngineMeridianGovernancePolicymeridianreadtools749E061A","ApplicationPolicyEngineMeridianGovernancePolicymeridianreleasegovernance4F5FEA1F","ApplicationPolicyEngineMeridianGovernancePolicymeridiantravelerbinding779A4EDB"]
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Mcp/GatewayMeridianAuroraJwt/LambdaMeridianHolds/Function/LogGroup/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/LambdaToolTargetMeridianHolds/Function/LogGroup/Resource
+[~] AWS::IAM::Policy Application/LambdaToolTargetMeridianHolds/Policy ApplicationLambdaToolTargetMeridianHoldsPolicyFD6074A9
+ ├─ [~] PolicyName
+ │   ├─ [-] McpGatewayMeridianAuroraJwtLambdaMeridianHoldsPolicyA9DDB571
+ │   └─ [+] ApplicationLambdaToolTargetMeridianHoldsPolicyFD6074A9
+ ├─ [-] DependsOn
+ │   └─ ["ApplicationPolicyEngineMeridianGovernanceA32149F3","ApplicationPolicyEngineMeridianGovernancePolicymeridianbookinggovernance36B23D45","ApplicationPolicyEngineMeridianGovernancePolicymeridianholdgovernance1415EA29","ApplicationPolicyEngineMeridianGovernancePolicymeridianreadtools749E061A","ApplicationPolicyEngineMeridianGovernancePolicymeridianreleasegovernance4F5FEA1F","ApplicationPolicyEngineMeridianGovernancePolicymeridiantravelerbinding779A4EDB"]
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Mcp/GatewayMeridianAuroraJwt/LambdaMeridianHolds/Policy/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/LambdaToolTargetMeridianHolds/Policy/Resource
+[~] AWS::IAM::Role Application/LambdaToolTargetMeridianHolds/Role ApplicationLambdaToolTargetMeridianHoldsRoleC5FAD497
+ ├─ [-] DependsOn
+ │   └─ ["ApplicationPolicyEngineMeridianGovernanceA32149F3","ApplicationPolicyEngineMeridianGovernancePolicymeridianbookinggovernance36B23D45","ApplicationPolicyEngineMeridianGovernancePolicymeridianholdgovernance1415EA29","ApplicationPolicyEngineMeridianGovernancePolicymeridianreadtools749E061A","ApplicationPolicyEngineMeridianGovernancePolicymeridianreleasegovernance4F5FEA1F","ApplicationPolicyEngineMeridianGovernancePolicymeridiantravelerbinding779A4EDB"]
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Mcp/GatewayMeridianAuroraJwt/LambdaMeridianHolds/Role/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/LambdaToolTargetMeridianHolds/Role/Resource
+[~] AWS::IAM::Role Application/GatewayMeridianAuroraJwt/Resource/ServiceRole ApplicationGatewayMeridianAuroraJwtServiceRole6F954452
+ ├─ [~] AssumeRolePolicyDocument
+ │   └─ [~] .Statement:
+ │       └─ @@ -1,6 +1,14 @@
+ │          [ ] [
+ │          [ ]   {
+ │          [ ]     "Action": "sts:AssumeRole",
+ │          [+]     "Condition": {
+ │          [+]       "StringEquals": {
+ │          [+]         "aws:SourceAccount": "123456789012"
+ │          [+]       },
+ │          [+]       "ArnLike": {
+ │          [+]         "aws:SourceArn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:gateway/meridianv2-meridian-aurora-jwt-??????????"
+ │          [+]       }
+ │          [+]     },
+ │          [ ]     "Effect": "Allow",
+ │          [ ]     "Principal": {
+ │          [ ]       "Service": "bedrock-agentcore.amazonaws.com"
+ ├─ [~] Description
+ │   ├─ [-] Gateway role for: meridian-aurora-jwt
+ │   └─ [+] Service role for Bedrock AgentCore Gateway meridianv2-meridian-aurora-jwt
+ ├─ [-] Policies
+ │   └─ [{"PolicyDocument":{"Statement":[{"Action":["bedrock-agentcore:AuthorizeAction","bedrock-agentcore:GetPolicyEngine","bedrock-agentcore:PartiallyAuthorizeActions"],"Effect":"Allow","Resource":["arn:aws:bedrock-agentcore:us-east-1:123456789012:gateway/*",{"Fn::GetAtt":["ApplicationPolicyEngineMeridianGovernanceA32149F3","PolicyEngineArn"]}]},{"Action":"bedrock:InvokeGuardrailChecks","Effect":"Allow","Resource":"*"}],"Version":"2012-10-17"},"PolicyName":"PolicyEngineAccess"}]
+ ├─ [-] DependsOn
+ │   └─ ["ApplicationPolicyEngineMeridianGovernanceA32149F3","ApplicationPolicyEngineMeridianGovernancePolicymeridianbookinggovernance36B23D45","ApplicationPolicyEngineMeridianGovernancePolicymeridianholdgovernance1415EA29","ApplicationPolicyEngineMeridianGovernancePolicymeridianreadtools749E061A","ApplicationPolicyEngineMeridianGovernancePolicymeridianreleasegovernance4F5FEA1F","ApplicationPolicyEngineMeridianGovernancePolicymeridiantravelerbinding779A4EDB"]
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Mcp/GatewayMeridianAuroraJwt/Role/Resource
+         └─ [+] AgentCore-meridianv2-default/Application/GatewayMeridianAuroraJwt/Resource/ServiceRole/Resource
+[~] AWS::BedrockAgentCore::GatewayTarget Application/GatewayMeridianAuroraJwt/Resource/TargetMeridianCatalog ApplicationGatewayMeridianAuroraJwtTargetMeridianCatalog7F9BE912
+ ├─ [~] DependsOn
+ │   └─ @@ -1,10 +1,4 @@
+ │      [ ] [
+ │      [ ]   "ApplicationGatewayMeridianAuroraJwtServiceRole6F954452",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernanceA32149F3",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianbookinggovernance36B23D45",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianholdgovernance1415EA29",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianreadtools749E061A",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianreleasegovernance4F5FEA1F",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridiantravelerbinding779A4EDB",
+ │      [-]   "McpGatewayMeridianAuroraJwtRoleDefaultPolicy0319B3CF"
+ │      [+]   "ApplicationGatewayMeridianAuroraJwtServiceRoleDefaultPolicy0524F6A4"
+ │      [ ] ]
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Mcp/GatewayMeridianAuroraJwt/TargetMeridianCatalog
+         └─ [+] AgentCore-meridianv2-default/Application/GatewayMeridianAuroraJwt/Resource/TargetMeridianCatalog/Resource
+[~] AWS::BedrockAgentCore::GatewayTarget Application/GatewayMeridianAuroraJwt/Resource/TargetMeridianHolds ApplicationGatewayMeridianAuroraJwtTargetMeridianHolds6795CCA0
+ ├─ [~] DependsOn
+ │   └─ @@ -1,10 +1,4 @@
+ │      [ ] [
+ │      [ ]   "ApplicationGatewayMeridianAuroraJwtServiceRole6F954452",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernanceA32149F3",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianbookinggovernance36B23D45",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianholdgovernance1415EA29",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianreadtools749E061A",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridianreleasegovernance4F5FEA1F",
+ │      [-]   "ApplicationPolicyEngineMeridianGovernancePolicymeridiantravelerbinding779A4EDB",
+ │      [-]   "McpGatewayMeridianAuroraJwtRoleDefaultPolicy0319B3CF"
+ │      [+]   "ApplicationGatewayMeridianAuroraJwtServiceRoleDefaultPolicy0524F6A4"
+ │      [ ] ]
+ └─ [~] Metadata
+     └─ [~] .aws:cdk:path:
+         ├─ [-] AgentCore-meridianv2-default/Mcp/GatewayMeridianAuroraJwt/TargetMeridianHolds
+         └─ [+] AgentCore-meridianv2-default/Application/GatewayMeridianAuroraJwt/Resource/TargetMeridianHolds/Resource
+
+Outputs
+[-] Output ApplicationAgentMeridianConciergeRoleArnOutput2F650FA8: {"Description":"Execution Role ARN for agent: MeridianConcierge","Export":{"Name":"AgentCore-meridianv2-default-MeridianConcierge-RoleArn"},"Value":{"Fn::GetAtt":["ApplicationRuntimeMeridianConciergeRuntimeExecutionRole50EDD504","Arn"]}}
+[-] Output ApplicationAgentMeridianConciergeRuntimeArnOutput42C24023: {"Description":"Runtime ARN for agent: MeridianConcierge","Export":{"Name":"AgentCore-meridianv2-default-MeridianConcierge-RuntimeArn"},"Value":{"Fn::GetAtt":["ApplicationRuntimeMeridianConciergeRuntime32E95B2E","AgentRuntimeArn"]}}
+[-] Output ApplicationAgentMeridianConciergeRuntimeIdOutput82A08AE8: {"Description":"Runtime ID for agent: MeridianConcierge","Export":{"Name":"AgentCore-meridianv2-default-MeridianConcierge-RuntimeId"},"Value":{"Fn::GetAtt":["ApplicationRuntimeMeridianConciergeRuntime32E95B2E","AgentRuntimeId"]}}
+[-] Output ApplicationAgentMeridianWorkflowRoleArnOutputD84AFDCA: {"Description":"Execution Role ARN for agent: MeridianWorkflow","Export":{"Name":"AgentCore-meridianv2-default-MeridianWorkflow-RoleArn"},"Value":{"Fn::GetAtt":["ApplicationRuntimeMeridianWorkflowRuntimeExecutionRole9DFF1D73","Arn"]}}
+[-] Output ApplicationAgentMeridianWorkflowRuntimeArnOutput0181F291: {"Description":"Runtime ARN for agent: MeridianWorkflow","Export":{"Name":"AgentCore-meridianv2-default-MeridianWorkflow-RuntimeArn"},"Value":{"Fn::GetAtt":["ApplicationRuntimeMeridianWorkflowRuntime8DE7C60A","AgentRuntimeArn"]}}
+[-] Output ApplicationAgentMeridianWorkflowRuntimeIdOutputF9681911: {"Description":"Runtime ID for agent: MeridianWorkflow","Export":{"Name":"AgentCore-meridianv2-default-MeridianWorkflow-RuntimeId"},"Value":{"Fn::GetAtt":["ApplicationRuntimeMeridianWorkflowRuntime8DE7C60A","AgentRuntimeId"]}}
+[-] Output GatewayMeridianAuroraJwtArnOutput: {"Description":"Gateway ARN for: meridian-aurora-jwt","Export":{"Name":"AgentCore-meridianv2-default-Gateway-meridian-aurora-jwt-Arn"},"Value":{"Fn::GetAtt":["ApplicationGatewayMeridianAuroraJwt37AA3B8F","GatewayArn"]}}
+[-] Output GatewayMeridianAuroraJwtIdOutput: {"Description":"Gateway ID for: meridian-aurora-jwt","Export":{"Name":"AgentCore-meridianv2-default-Gateway-meridian-aurora-jwt-Id"},"Value":{"Fn::GetAtt":["ApplicationGatewayMeridianAuroraJwt37AA3B8F","GatewayIdentifier"]}}
+[-] Output GatewayMeridianAuroraJwtUrlOutput: {"Description":"Gateway URL for: meridian-aurora-jwt","Export":{"Name":"AgentCore-meridianv2-default-Gateway-meridian-aurora-jwt-Url"},"Value":{"Fn::GetAtt":["ApplicationGatewayMeridianAuroraJwt37AA3B8F","GatewayUrl"]}}
+[-] Output GatewayTargetMeridianCatalogIdOutput: {"Description":"Gateway Target ID for: MeridianCatalog (gateway: meridian-aurora-jwt)","Export":{"Name":"AgentCore-meridianv2-default-GatewayTarget-MeridianCatalog-Id"},"Value":{"Fn::GetAtt":["ApplicationGatewayMeridianAuroraJwtTargetMeridianCatalog7F9BE912","TargetId"]}}
+[-] Output GatewayTargetMeridianHoldsIdOutput: {"Description":"Gateway Target ID for: MeridianHolds (gateway: meridian-aurora-jwt)","Export":{"Name":"AgentCore-meridianv2-default-GatewayTarget-MeridianHolds-Id"},"Value":{"Fn::GetAtt":["ApplicationGatewayMeridianAuroraJwtTargetMeridianHolds6795CCA0","TargetId"]}}
+[-] Output McpMcpLambdaMeridianHoldsArnOutputBE4B2E1D: {"Description":"Lambda ARN for MCP tool: MeridianHolds","Export":{"Name":"AgentCore-meridianv2-default-McpLambda-MeridianHolds-Arn"},"Value":{"Fn::GetAtt":["ApplicationLambdaToolTargetMeridianHoldsFunctionD09AF3B2","Arn"]}}
+[-] Output McpMcpLambdaMeridianHoldsNameOutputE04147FF: {"Description":"Lambda Name for MCP tool: MeridianHolds","Export":{"Name":"AgentCore-meridianv2-default-McpLambda-MeridianHolds-Name"},"Value":{"Ref":"ApplicationLambdaToolTargetMeridianHoldsFunctionD09AF3B2"}}
+[-] Output StackNameOutput: {"Description":"Name of the CloudFormation Stack","Value":"AgentCore-meridianv2-default"}
+[+] Output Application/RuntimeMeridianConcierge/RuntimeIdOutput ApplicationRuntimeMeridianConciergeRuntimeIdOutput4BD8B6DF: {"Description":"Runtime ID for: MeridianConcierge","Value":{"Fn::GetAtt":["ApplicationRuntimeMeridianConciergeRuntime32E95B2E","AgentRuntimeId"]},"Export":{"Name":"AgentCore-meridianv2-default-MeridianConcierge-RuntimeId"}}
+[+] Output Application/RuntimeMeridianConcierge/RuntimeArnOutput ApplicationRuntimeMeridianConciergeRuntimeArnOutputA49FA8B2: {"Description":"Runtime ARN for: MeridianConcierge","Value":{"Fn::GetAtt":["ApplicationRuntimeMeridianConciergeRuntime32E95B2E","AgentRuntimeArn"]},"Export":{"Name":"AgentCore-meridianv2-default-MeridianConcierge-RuntimeArn"}}
+[+] Output Application/RuntimeMeridianConcierge/RoleArnOutput ApplicationRuntimeMeridianConciergeRoleArnOutput2D8C8A1A: {"Description":"Execution Role ARN for: MeridianConcierge","Value":{"Fn::GetAtt":["ApplicationRuntimeMeridianConciergeRuntimeExecutionRole50EDD504","Arn"]},"Export":{"Name":"AgentCore-meridianv2-default-MeridianConcierge-RoleArn"}}
+[+] Output Application/RuntimeMeridianWorkflow/RuntimeIdOutput ApplicationRuntimeMeridianWorkflowRuntimeIdOutput3B7665BB: {"Description":"Runtime ID for: MeridianWorkflow","Value":{"Fn::GetAtt":["ApplicationRuntimeMeridianWorkflowRuntime8DE7C60A","AgentRuntimeId"]},"Export":{"Name":"AgentCore-meridianv2-default-MeridianWorkflow-RuntimeId"}}
+[+] Output Application/RuntimeMeridianWorkflow/RuntimeArnOutput ApplicationRuntimeMeridianWorkflowRuntimeArnOutput43B79FE3: {"Description":"Runtime ARN for: MeridianWorkflow","Value":{"Fn::GetAtt":["ApplicationRuntimeMeridianWorkflowRuntime8DE7C60A","AgentRuntimeArn"]},"Export":{"Name":"AgentCore-meridianv2-default-MeridianWorkflow-RuntimeArn"}}
+[+] Output Application/RuntimeMeridianWorkflow/RoleArnOutput ApplicationRuntimeMeridianWorkflowRoleArnOutput07A1DE30: {"Description":"Execution Role ARN for: MeridianWorkflow","Value":{"Fn::GetAtt":["ApplicationRuntimeMeridianWorkflowRuntimeExecutionRole9DFF1D73","Arn"]},"Export":{"Name":"AgentCore-meridianv2-default-MeridianWorkflow-RoleArn"}}
+[+] Output Application/GatewayMeridianAuroraJwtIdOutput ApplicationGatewayMeridianAuroraJwtIdOutput1A12CF21: {"Description":"Gateway ID for: meridian-aurora-jwt","Value":{"Fn::GetAtt":["ApplicationGatewayMeridianAuroraJwt37AA3B8F","GatewayIdentifier"]},"Export":{"Name":"AgentCore-meridianv2-default-Gateway-meridian-aurora-jwt-Id"}}
+[+] Output Application/GatewayMeridianAuroraJwtArnOutput ApplicationGatewayMeridianAuroraJwtArnOutputCC857B7F: {"Description":"Gateway ARN for: meridian-aurora-jwt","Value":{"Fn::GetAtt":["ApplicationGatewayMeridianAuroraJwt37AA3B8F","GatewayArn"]},"Export":{"Name":"AgentCore-meridianv2-default-Gateway-meridian-aurora-jwt-Arn"}}
+[+] Output Application/GatewayMeridianAuroraJwtUrlOutput ApplicationGatewayMeridianAuroraJwtUrlOutputD0FF33DE: {"Description":"Gateway URL for: meridian-aurora-jwt","Value":{"Fn::GetAtt":["ApplicationGatewayMeridianAuroraJwt37AA3B8F","GatewayUrl"]},"Export":{"Name":"AgentCore-meridianv2-default-Gateway-meridian-aurora-jwt-Url"}}
+[+] Output Application/GatewayTargetMeridianCatalogIdOutput ApplicationGatewayTargetMeridianCatalogIdOutput028783CC: {"Description":"Gateway Target ID for: MeridianCatalog (gateway: meridian-aurora-jwt)","Value":{"Fn::GetAtt":["ApplicationGatewayMeridianAuroraJwtTargetMeridianCatalog7F9BE912","TargetId"]},"Export":{"Name":"AgentCore-meridianv2-default-GatewayTarget-MeridianCatalog-Id"}}
+[+] Output Application/GatewayTargetMeridianHoldsIdOutput ApplicationGatewayTargetMeridianHoldsIdOutput656A983B: {"Description":"Gateway Target ID for: MeridianHolds (gateway: meridian-aurora-jwt)","Value":{"Fn::GetAtt":["ApplicationGatewayMeridianAuroraJwtTargetMeridianHolds6795CCA0","TargetId"]},"Export":{"Name":"AgentCore-meridianv2-default-GatewayTarget-MeridianHolds-Id"}}
+[+] Output Application/ToolFunctionMeridianHoldsArnOutput ApplicationToolFunctionMeridianHoldsArnOutput475A27F5: {"Description":"Tool function ARN for: MeridianHolds","Value":{"Fn::GetAtt":["ApplicationLambdaToolTargetMeridianHoldsFunctionD09AF3B2","Arn"]},"Export":{"Name":"AgentCore-meridianv2-default-ToolFunction-MeridianHolds-Arn"}}
+[+] Output Application/ToolFunctionMeridianHoldsNameOutput ApplicationToolFunctionMeridianHoldsNameOutput7C5BB1BF: {"Description":"Tool function name for: MeridianHolds","Value":{"Ref":"ApplicationLambdaToolTargetMeridianHoldsFunctionD09AF3B2"},"Export":{"Name":"AgentCore-meridianv2-default-ToolFunction-MeridianHolds-Name"}}
+
+
+
+✨  Number of stacks with differences: 1
+

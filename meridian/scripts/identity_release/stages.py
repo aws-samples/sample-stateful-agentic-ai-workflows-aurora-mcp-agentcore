@@ -11,9 +11,16 @@ The new Gateway is therefore built in the order the first deployment used:
 ``governance``  the Cedar engine and rules, which name the Gateway and its tools
 ``complete``    the Runtimes learn the engine's id; nothing is left out
 
+The fixed-name collision is AgentCore CLI 0.x's: it built the holds Lambda under the Gateway's
+construct, so the new Gateway's copy was a new resource with the old one's name. The 1.x construct
+builds it once for the application, under the same logical id whichever Gateway calls it, so that
+collision is gone. A ``gateway`` render still leaves the holds target out, so its deploy still
+deletes the Lambda and keeps its log group, which ``holds-logs`` removes before ``targets``.
+
 Each stage is the first one whose resource the deployed state does not list. A state file that
 is missing or stale reads as an earlier stage, which would delete resources, so ``deploy``
-compares the stage with the live Gateway before it runs anything.
+compares the stage with the live Gateway before it runs anything, and CLI 1.x, which no longer
+writes the ids, has them written from the stack's outputs (``stack_state``).
 """
 
 from __future__ import annotations

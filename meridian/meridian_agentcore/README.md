@@ -99,7 +99,7 @@ Gateway authorizer, both Runtime authorizers and header allowlists, the intercep
 the backend's environment change together in one release.
 CloudFormation cannot change a deployed Gateway's authorizer type, so in `jwt` mode the render names the
 Gateway `meridian-aurora-jwt` with a `CUSTOM_JWT` authorizer: a new resource, built in four staged deploys
-through `scripts/release_identity.py deploy`, never with a bare `agentcore deploy -y`. The stack deletes the
+through `scripts/release_identity.py deploy`, never with a bare `agentcore deploy`. The stack deletes the
 `iam` Gateway in the first stage. The release attaches the interceptor afterwards with
 `scripts/release_identity.py gateway`.
 `scripts/run_gateway_harness.py` tests the Gateway behavior first, on a separate throwaway Gateway.
@@ -108,15 +108,19 @@ The release steps and what is switched in `jwt` mode are in
 
 ## Commands
 
-Run these from `meridian/meridian_agentcore/` after rendering:
+Run these from `meridian/meridian_agentcore/` after rendering. `agentcore` is the pinned copy,
+`../tools/agentcore-cli/node_modules/.bin/agentcore` (`npm ci` in `meridian/tools/agentcore-cli`):
 
 | Command | Purpose |
 | --- | --- |
-| `agentcore validate --json` | Check the rendered spec against the CLI schema |
-| `agentcore deploy -y` | Synthesize and deploy the CDK stack. In `jwt` mode use `scripts/release_identity.py deploy` instead |
+| `agentcore build` | Check the rendered spec and synthesize the CDK stack (no AWS calls) |
 | `agentcore status --json` | Show deployed resources |
-| `agentcore logs --runtime MeridianConcierge --follow` | Tail runtime logs |
-| `agentcore logs --runtime MeridianWorkflow --follow` | Tail the workflow runtime's logs |
+| `agentcore logs runtime --name MeridianConcierge --tail` | Tail runtime logs |
+| `agentcore logs runtime --name MeridianWorkflow --tail` | Tail the workflow runtime's logs |
+
+Deploy with `python scripts/release_identity.py deploy` from `meridian/`, in either mode, never
+with a bare `agentcore deploy`: CLI 1.x does not write the resource IDs the next render reads,
+and the release tool does.
 
 The CDK unit test in `agentcore/cdk/test/` synthesizes the stack from the
 template with placeholder test values, so it runs without an AWS account.

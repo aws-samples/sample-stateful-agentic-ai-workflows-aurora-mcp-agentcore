@@ -34,10 +34,15 @@ LOGIN_CLONE_SUFFIX = "_clone"
 INTERCEPTOR_FUNCTION = "meridian-gateway-traveler-pin"
 MERIDIAN_DIR = Path(__file__).resolve().parents[2]
 AGENTCORE_DIR = MERIDIAN_DIR / "meridian_agentcore"
-# The one AgentCore CLI release every deploy runs, from npm's v0-latest tag (a stable release).
-# 1.0 changes the project format and drops `deploy --diff`, so moving to it is its own upgrade.
-AGENTCORE_CLI_VERSION = "0.31.2"
-AGENTCORE_CLI = ("npx", "-y", f"@aws/agentcore@{AGENTCORE_CLI_VERSION}")
+# The one AgentCore CLI release every deploy runs, from npm's latest tag (a stable release). The
+# 1.x package ships no shrinkwrap, so it is installed from the lockfile in AGENTCORE_CLI_DIR
+# (`npm ci` there), and the release tool runs that copy from meridian_agentcore/.
+AGENTCORE_CLI_VERSION = "1.7.0"
+AGENTCORE_CLI_DIR = MERIDIAN_DIR / "tools" / "agentcore-cli"
+AGENTCORE_CLI = ("../tools/agentcore-cli/node_modules/.bin/agentcore",)
+# The CLI's per-user settings. Left on, its dependency management rewrites the CDK app's pins to
+# the ones it vends (an older aws-cdk-lib) or refuses to deploy newer ones.
+AGENTCORE_GLOBAL_CONFIG = Path.home() / ".agentcore" / "config.json"
 RELEASE_DIR = MERIDIAN_DIR / ".local" / "release-b2"
 PROOF_PATH = RELEASE_DIR / "backend-login-proof.json"
 PROOF_FIELDS = {

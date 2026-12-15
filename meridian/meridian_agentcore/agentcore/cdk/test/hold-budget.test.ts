@@ -1,8 +1,8 @@
 import * as cdk from 'aws-cdk-lib';
 import { type AgentCoreProjectSpec } from '@aws/agentcore-cdk';
 import { Template } from 'aws-cdk-lib/assertions';
-import { CfnFunction } from 'aws-cdk-lib/aws-lambda';
-import { bindHoldBudget } from '../lib/hold-budget';
+import { Code, Function as LambdaFunction, Runtime } from 'aws-cdk-lib/aws-lambda';
+import { bindHoldBudget, HOLDS_TARGET } from '../lib/hold-budget';
 
 function specification(modes: string[]): AgentCoreProjectSpec {
   return {
@@ -16,16 +16,18 @@ function specification(modes: string[]): AgentCoreProjectSpec {
   } as AgentCoreProjectSpec;
 }
 
+function holdsApplication(stack: cdk.Stack) {
+  const holds = new LambdaFunction(stack, 'Holds', {
+    code: Code.fromInline('def handler(event, context): return event'),
+    handler: 'index.handler',
+    runtime: Runtime.PYTHON_3_13,
+  });
+  return { toolLambdaFunctions: new Map([[HOLDS_TARGET, holds]]) };
+}
+
 test.each(['iam', 'jwt'])('the synthesized holds target enforces the %s release mode', mode => {
   const stack = new cdk.Stack(new cdk.App(), 'HoldMode');
-  new CfnFunction(stack, 'Holds', {
-    functionName: 'meridian-MeridianHolds',
-    role: 'arn:aws:iam::123456789012:role/target',
-    code: { zipFile: 'def handler(event, context): return event' },
-    handler: 'index.handler',
-    runtime: 'python3.13',
-  });
-  bindHoldBudget(stack, specification([mode, mode]));
+  bindHoldBudget(holdsApplication(stack), specification([mode, mode]));
   Template.fromStack(stack).hasResourceProperties('AWS::Lambda::Function', {
     Environment: {
       Variables: {
@@ -41,5 +43,14 @@ test.each([
   ['unknown', 'unknown'],
 ])('inconsistent or unknown Runtime modes refuse synthesis: %s / %s', (first, second) => {
   const stack = new cdk.Stack(new cdk.App(), 'BadHoldMode');
-  expect(() => bindHoldBudget(stack, specification([first, second]))).toThrow('same MERIDIAN_AGENTCORE_AUTH');
+  expect(() => bindHoldBudget(holdsApplication(stack), specification([first, second]))).toThrow(
+    'same MERIDIAN_AGENTCORE_AUTH'
+  );
+});
+
+test('a render without the holds target still checks the Runtimes and binds nothing', () => {
+  expect(() => bindHoldBudget({ toolLambdaFunctions: new Map() }, specification(['iam', 'iam']))).not.toThrow();
+  expect(() => bindHoldBudget({ toolLambdaFunctions: new Map() }, specification(['iam', 'jwt']))).toThrow(
+    'same MERIDIAN_AGENTCORE_AUTH'
+  );
 });

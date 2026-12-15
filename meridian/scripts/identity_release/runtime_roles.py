@@ -2,8 +2,9 @@
 
 In ``iam`` mode a Runtime signs its calls to the Gateway, so its role needs
 ``bedrock-agentcore:InvokeGateway`` on that Gateway. The ``jwt`` render removes the statement from
-both Runtime roles when ``agentcore deploy -y`` runs it, and the ``UpdateAgentRuntime`` rollback
-cannot put it back: only an IAM render deployed with ``agentcore deploy -y`` does. A finding here
+both Runtime roles when ``agentcore deploy`` runs it, and the ``UpdateAgentRuntime`` rollback
+cannot put it back: only an IAM render deployed with ``agentcore deploy`` (through
+``release_identity.py deploy``) does. A finding here
 is how ``check``, the snapshot and the rollback notice the difference.
 
 A grant counts by the same rules as ``lambda_release.surely_uses``: an Allow statement without a
@@ -20,8 +21,8 @@ from typing import Any
 from scripts.identity_release import lambda_release
 
 ACTION = "bedrock-agentcore:invokegateway"
-FIX = ("only an IAM render deployed with `agentcore deploy -y` restores it (the jwt deploy removes "
-       "the statement)")
+FIX = ("only an IAM render deployed with `agentcore deploy` (run by release_identity.py deploy) "
+       "restores it (the jwt deploy removes the statement)")
 
 
 def gateway_arn(account: str, region: str, gateway_id: str) -> str:

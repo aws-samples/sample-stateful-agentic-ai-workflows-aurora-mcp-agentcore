@@ -18,11 +18,11 @@
   },
   "devDependencies": {
     "@types/node": "24.13.4",
-    "aws-cdk": "2.1126.0",
+    "aws-cdk": "2.1150.0",
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "aws-cdk-lib": "2.273.0",
+    "aws-cdk-lib": "2.279.0",
     "constructs": "10.7.2"
   }
 }
