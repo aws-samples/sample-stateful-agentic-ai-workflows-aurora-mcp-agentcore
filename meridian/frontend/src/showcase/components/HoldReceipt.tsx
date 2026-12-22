@@ -24,8 +24,10 @@ export function HoldReceipt({
   compact?: boolean;
 }) {
   const { remaining, expired, knownExpiry, hasServerClock } = useHoldClock(expiresAt, observedAt, receivedAt);
-  const windowMinutes = (timestamp(expiresAt) - timestamp(createdAt)) / 60000;
-  const knownWindow = Number.isFinite(windowMinutes) && windowMinutes > 0;
+  // The row is written a moment after its clock starts, so the recorded window is a little short.
+  const windowMs = timestamp(expiresAt) - timestamp(createdAt);
+  const knownWindow = Number.isFinite(windowMs) && windowMs > 0;
+  const windowMinutes = Math.max(1, Math.round(windowMs / 60000));
   const held = status === 'held';
   const confirmed = status === 'confirmed';
   const showHours = kind === 'direct' || windowMinutes >= 60 || remaining >= 3600000;
@@ -33,7 +35,7 @@ export function HoldReceipt({
   const minutes = Math.floor(seconds / 60);
   const clock = `${showHours ? `${String(Math.floor(minutes / 60)).padStart(2, '0')}:` : ''}${showHours ? String(minutes % 60).padStart(2, '0') : minutes}:${String(seconds % 60).padStart(2, '0')}`;
   const windowLabel = knownWindow
-    ? windowMinutes % 60 === 0 ? `${windowMinutes / 60}-hour` : `${Number(windowMinutes.toFixed(2))}-minute`
+    ? windowMinutes % 60 === 0 ? `${windowMinutes / 60}-hour` : `${windowMinutes}-minute`
     : kind === 'direct' ? '12-hour' : null;
   const dates = <dl>
     {createdAt && <div><dt>Created in Aurora</dt><dd>{utcTime(createdAt)}</dd></div>}

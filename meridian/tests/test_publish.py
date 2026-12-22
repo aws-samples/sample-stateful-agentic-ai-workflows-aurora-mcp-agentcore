@@ -72,9 +72,24 @@ def test_running_rollback_is_not_accepted_as_deployed(monkeypatch):
     client.update_service.return_value = {"OperationId": "update"}
     client.describe_service.return_value = {"Service": service}
     monkeypatch.setattr(publish, "wait_for_operation", Mock())
+    monkeypatch.setattr(publish.time, "sleep", Mock())
     with pytest.raises(RuntimeError, match="parity failed"):
         publish.update_service(client, service, {"SourceConfiguration": {"ImageRepository": {"ImageIdentifier": "new"}}})
     client.delete_service.assert_not_called()
+
+
+def test_a_service_read_before_app_runner_settles_is_read_again(monkeypatch):
+    """The operation can report SUCCEEDED a moment before the service leaves OPERATION_IN_PROGRESS."""
+    service, client = existing(), Mock()
+    new = {"SourceConfiguration": {"ImageRepository": {"ImageIdentifier": "new"}}}
+    client.update_service.return_value = {"OperationId": "update"}
+    settled = {**service, **new}
+    client.describe_service.side_effect = [
+        {"Service": {**settled, "Status": "OPERATION_IN_PROGRESS"}}, {"Service": settled}]
+    monkeypatch.setattr(publish, "wait_for_operation", Mock())
+    monkeypatch.setattr(publish.time, "sleep", Mock())
+    assert publish.update_service(client, service, new) == settled
+    client.update_service.assert_called_once()
 
 
 @pytest.mark.parametrize("actual,region,arn", [

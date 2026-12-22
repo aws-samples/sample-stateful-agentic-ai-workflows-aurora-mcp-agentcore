@@ -41,6 +41,15 @@ describe('Aurora hold receipt', () => {
     expect(screen.getByText(/no longer counts against package capacity/)).toBeInTheDocument();
   });
 
+  it.each([
+    ['2026-09-06 12:00:01.2+00', '2026-09-06 12:15:00+00', '15-minute package hold'],
+    ['2026-09-06 12:00:00.9+00', '2026-09-07 00:00:00+00', '12-hour package hold'],
+    ['2026-09-06 12:14:40+00', '2026-09-06 12:15:00+00', '1-minute package hold'],
+  ])('names a window recorded a moment after its clock started in whole minutes', (createdAt, expiresAt, label) => {
+    render(<HoldReceipt {...receipt} createdAt={createdAt} expiresAt={expiresAt} />);
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
   it('does not revive an expired hold when the view mounts again', () => {
     render(<HoldReceipt {...receipt} observedAt="2026-09-06T12:20:00Z" />);
     expect(screen.getByRole('timer')).toHaveTextContent('Expired');

@@ -56,6 +56,7 @@ BACKEND_LOGIN_MISSING = (
 )
 PROOF_PATH = settings.PROOF_PATH
 SERVICE_WAIT_SECONDS = 1200
+SETTLE_READS, SETTLE_SECONDS = 7, 10
 CONFIG = Config(connect_timeout=10, read_timeout=30, retries={"mode": "standard", "total_max_attempts": 3})
 
 
@@ -242,10 +243,15 @@ def update_service(client, service: dict, definition: dict) -> dict:
     if any(service[key] != value for key, value in definition.items()):
         result = client.update_service(ServiceArn=service["ServiceArn"], **definition)
         wait_for_operation(client, service["ServiceArn"], result["OperationId"])
-    verified = client.describe_service(ServiceArn=service["ServiceArn"])["Service"]
-    if verified["Status"] != "RUNNING" or any(verified[key] != value for key, value in definition.items()):
-        raise RuntimeError("App Runner did not retain the requested image/configuration; hosted parity failed")
-    return verified
+    # The operation can report SUCCEEDED a moment before the service itself reads RUNNING.
+    for attempt in range(SETTLE_READS):
+        if attempt:
+            time.sleep(SETTLE_SECONDS)
+        verified = client.describe_service(ServiceArn=service["ServiceArn"])["Service"]
+        if verified["Status"] == "RUNNING" and all(
+                verified[key] == value for key, value in definition.items()):
+            return verified
+    raise RuntimeError("App Runner did not retain the requested image/configuration; hosted parity failed")
 
 
 def cdk_deploy(stack: str, env: dict) -> dict:
