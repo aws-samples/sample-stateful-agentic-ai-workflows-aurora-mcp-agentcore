@@ -46,3 +46,12 @@ export function workflowStillRunning(document: JourneyDocument, now = Date.now()
   const items = document.executions.items;
   return hasLiveLease(items[items.length - 1], databaseNow(document, now));
 }
+
+/** Whether a different microVM (or, in older journeys, worker) ran the latest execution. */
+export function sessionChanged(
+  first: JourneyExecution | null, latest: JourneyExecution | null,
+): boolean {
+  if (!first || !latest) return false;
+  if (first.microvm_id && latest.microvm_id) return first.microvm_id !== latest.microvm_id;
+  return first.worker_id !== latest.worker_id;
+}

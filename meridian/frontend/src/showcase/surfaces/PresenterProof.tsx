@@ -1,4 +1,5 @@
-import { hasLiveLease, hasVerifiedResume, parseDatabaseTime, useEvidenceClock } from '../journey/evidence';
+import { hasLiveLease, hasVerifiedResume, parseDatabaseTime, sessionChanged, useEvidenceClock } from '../journey/evidence';
+import { EvidenceTimeline } from '../components/EvidenceTimeline';
 import { HoldReceipt } from '../components/HoldReceipt';
 import { AuroraIcon } from '../components/ServiceMark';
 import { useState } from 'react';
@@ -59,12 +60,6 @@ function microvmOf(execution: JourneyExecution): string {
 
 function bothHaveMicrovm(first: JourneyExecution | null, latest: JourneyExecution | null): boolean {
   return Boolean(first?.microvm_id && latest?.microvm_id);
-}
-
-function sessionChanged(first: JourneyExecution | null, latest: JourneyExecution | null): boolean {
-  if (!first || !latest) return false;
-  if (first.microvm_id && latest.microvm_id) return first.microvm_id !== latest.microvm_id;
-  return first.worker_id !== latest.worker_id;
 }
 
 const STOP_WORDING: Record<SessionStop['stopped_during'], string> = {
@@ -255,6 +250,9 @@ export function PresenterProof({
         {document.observed_at ? ` (${shortTime(document.observed_at)})` : ''}. {error}
       </p>}
 
+      <EvidenceTimeline key={document.journey_id} document={document} />
+
+      <h2 className="mc-proof-records">Full record</h2>
       <div className="mds-proof-flow">
         <SessionCard now={now} role={`Original ${unit}`} execution={first} fallback="none yet" />
         <span className="mds-proof-arrow" aria-hidden="true">

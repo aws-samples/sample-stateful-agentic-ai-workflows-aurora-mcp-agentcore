@@ -121,46 +121,6 @@
 ------------------------------------------------------------------------------ */
 
 @media (max-width: 760px) {
-  .mds-fullbleed-route .mds-desktop-sidebar {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 13px;
-    border-bottom: 1px solid var(--mds-separator);
-  }
-
-  .mds-fullbleed-route .mds-sidebar-head,
-  .mds-fullbleed-route .mds-account-mini {
-    flex: none;
-  }
-
-  .mds-fullbleed-route .mds-sidebar-spacer {
-    display: none;
-  }
-
-  .mds-fullbleed-route .mds-nav-items {
-    flex: 1 1 auto;
-    flex-direction: row;
-    gap: 3px;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .mds-fullbleed-route .mds-nav-items::-webkit-scrollbar {
-    display: none;
-  }
-
-  .mds-fullbleed-route .mds-nav-item {
-    min-width: 42px;
-    justify-content: center;
-  }
-
-  .mds-fullbleed-route .mds-account-mini .mds-account-copy,
-  .mds-fullbleed-route .mds-account-mini .mds-account-chevron {
-    display: none;
-  }
 
   /* The row scrolls, so say so at its trailing edge rather than letting the
      last surface look like the last surface there is. A mask reads only alpha, so
@@ -189,8 +149,6 @@
   .mds-desktop-app .mds-desktop-main {
     display: flex;
     flex-direction: column;
-    height: auto;
-    min-height: 100dvh;
     min-width: 0;
     overflow: visible;
   }
@@ -213,36 +171,11 @@
    rail lands in the third track no matter which of those rules wins.
 ------------------------------------------------------------------------------ */
 
-.mds-root .mds-desktop-app.is-discovery {
-  grid-template-columns: 244px minmax(0, 1fr) var(--mds-right-rail);
-}
-
-.mds-root .mds-desktop-app.is-discovery.is-sidebar-collapsed {
-  grid-template-columns: 76px minmax(0, 1fr) var(--mds-right-rail);
-}
-
-.mds-root .mds-desktop-app.is-discovery .mds-desktop-main {
-  grid-column: 2;
-}
-
-.mds-root .mds-desktop-app.is-discovery .mds-desktop-right.is-concierge {
-  grid-column: 3;
-  grid-row: 1 / -1;
-  height: 100dvh;
-}
-
 /* Below the ladder's own two-column breakpoint the rail stacks under the
    stage rather than squeezing the hero. */
 @media (max-width: 1240px) {
-  .mds-root .mds-desktop-app.is-discovery,
-  .mds-root .mds-desktop-app.is-discovery.is-sidebar-collapsed {
-    grid-template-columns: 76px minmax(0, 1fr);
-  }
 
   .mds-root .mds-desktop-app.is-discovery .mds-desktop-right.is-concierge {
-    grid-column: 2;
-    grid-row: auto;
-    height: auto;
     padding: 0 var(--mds-discovery-inset) 14px;
   }
 }
@@ -264,15 +197,6 @@
    Aurora rather than a step a timer advanced, so a tick means the database
    holds the thing the tick claims.
 ------------------------------------------------------------------------------ */
-
-.mds-root .mds-desktop-app.is-experience .mds-desktop-right.is-continuity {
-  grid-column: 3;
-  grid-row: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  padding: 16px 16px 16px 0;
-}
 
 .mds-continuity-rail {
   display: flex;
@@ -481,38 +405,11 @@
   font: var(--mds-type-footnote);
 }
 
-@media (max-width: 1240px) {
-  .mds-root .mds-desktop-app.is-experience .mds-desktop-right.is-continuity {
-    grid-column: 2;
-    grid-row: auto;
-    height: auto;
-    padding: 0 22px 16px;
-  }
-}
-
 /* The finale layout declares two columns on purpose - it ran without a right
    rail. The standalone Recovery desk does have one, so it names its own third
    track rather than letting `grid-column: 3` create an implicit, content-sized
    one that swallowed 595px of the stage. Scoped to the class the shell sets
    only for this surface, so the ladder's own phase-5 layout is untouched. */
-.mds-root .mds-desktop-app.is-continuity-rail {
-  grid-template-columns: 244px minmax(0, 1fr) var(--mds-right-rail);
-}
-
-.mds-root .mds-desktop-app.is-continuity-rail.is-sidebar-collapsed {
-  grid-template-columns: 76px minmax(0, 1fr) var(--mds-right-rail);
-}
-
-.mds-root .mds-desktop-app.is-continuity-rail .mds-desktop-main {
-  grid-column: 2;
-}
-
-@media (max-width: 1240px) {
-  .mds-root .mds-desktop-app.is-continuity-rail,
-  .mds-root .mds-desktop-app.is-continuity-rail.is-sidebar-collapsed {
-    grid-template-columns: 76px minmax(0, 1fr);
-  }
-}
 
 /* ---------------------------------------------------------------------------
    Shared surface bar and Concierge
@@ -525,21 +422,9 @@
    gallery with a composer bolted beneath it.
 ------------------------------------------------------------------------------ */
 
-.mds-root .mds-desktop-app {
-  grid-template-rows: 82px minmax(0, 1fr);
-}
-
-.mds-root .mds-desktop-sidebar {
-  grid-row: 1 / -1;
-  height: 100dvh;
-}
-
 .mds-shell-header {
-  grid-column: 2 / -1;
-  grid-row: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   gap: 18px;
   align-items: center;
   padding: 14px 22px;
@@ -619,26 +504,6 @@
   padding-right: calc(38px + 16px + 10px);
 }
 
-.mds-root .mds-desktop-main {
-  grid-column: 2;
-  grid-row: 2;
-  height: auto;
-  min-height: 0;
-}
-
-.mds-root .mds-desktop-right {
-  grid-row: 2;
-  height: auto;
-  min-height: 0;
-}
-
-.mds-root .mds-desktop-app.is-discovery .mds-desktop-right.is-concierge,
-.mds-root .mds-desktop-app.is-experience .mds-desktop-right.is-continuity,
-.mds-root .mds-desktop-app.is-continuity-rail .mds-desktop-right.is-continuity {
-  grid-row: 2 !important;
-  height: auto !important;
-}
-
 .mds-root .mds-desktop-app.is-discovery .mds-desktop-scroll {
   height: auto;
   min-height: 0;
@@ -651,32 +516,10 @@
   background: var(--mds-surface);
 }
 
-@media (max-width: 1240px) {
-  .mds-shell-header {
-    grid-column: 2;
-  }
-}
-
 @media (max-width: 860px) {
-  .mds-root .mds-desktop-app {
-    grid-template-rows: auto auto;
-  }
 
   .mds-shell-header {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    grid-template-columns: minmax(0, 1fr) auto;
     padding: 11px 14px;
-  }
-
-  .mds-root .mds-desktop-sidebar {
-    grid-row: auto;
-    height: auto;
-  }
-
-  .mds-root .mds-desktop-main,
-  .mds-root .mds-desktop-right {
-    grid-row: auto;
   }
 
   .mds-shell-header .mds-surface-switch {
@@ -708,26 +551,9 @@
    surfaces does not change the brand treatment.
 ------------------------------------------------------------------------------ */
 
-@media (min-width: 1181px) {
-  .mds-root .mds-desktop-app:not(.is-sidebar-collapsed) {
-    grid-template-columns: 260px minmax(0, 1fr) var(--mds-right-rail);
-  }
-
-  .mds-root .mds-desktop-app:not(.is-sidebar-collapsed) .mds-brand-name {
-    overflow: visible;
-    text-overflow: clip;
-  }
-}
-
 /* Concierge and Recovery stack their right rail below the stage at this
    breakpoint. Preserve the readable expanded sidebar instead of forcing the
    expanded state into the 76px compact track. */
-@media (min-width: 1181px) and (max-width: 1240px) {
-  .mds-root .mds-desktop-app.is-discovery:not(.is-sidebar-collapsed),
-  .mds-root .mds-desktop-app.is-continuity-rail:not(.is-sidebar-collapsed) {
-    grid-template-columns: 260px minmax(0, 1fr);
-  }
-}
 /* Slow requests remain escapable without claiming to cancel a business write. */
 .mc-request-wait { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 20px; border-bottom:1px solid var(--mds-separator); background:var(--mds-surface-2); color:var(--mds-label); }
 .mc-request-wait p { margin:4px 0 0; font: var(--mds-type-footnote); color:var(--mds-label-2); }
@@ -742,11 +568,3 @@
 
 /* The continuity rail stacks below its two-column workspace. Concierge owns
    a three-column tablet layout in airlineConcierge.css and must stay in row 2. */
-@media (min-width:701px) and (max-width:1240px) {
-  .mds-root .mds-desktop-app.is-continuity-rail .mds-desktop-right.is-continuity {
-    grid-column:2;
-    grid-row:3 !important;
-  }
-  .mds-root .mds-desktop-app .mds-desktop-main { grid-column:2; grid-row:2; }
-  .mds-root .mds-desktop-app .mds-desktop-sidebar { grid-column:1; grid-row:1 / -1; }
-}

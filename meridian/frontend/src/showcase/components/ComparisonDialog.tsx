@@ -6,6 +6,7 @@ import { TripVisual } from './TripVisual';
 export function ComparisonDialog({ state }: { state: MeridianShowcaseState }) {
   const ref = useDialogA11y(state.comparisonOpen, state.closeComparison);
   if (!state.comparisonOpen) return null;
+  const party = Math.max(1, state.travelersCount);
   return (
     <div className="mds-modal-backdrop" onMouseDown={state.closeComparison}>
       <section ref={ref} className="mds-compare-modal" role="dialog" aria-modal="true" aria-labelledby="compare-title" tabIndex={-1} onMouseDown={(e) => e.stopPropagation()}>
@@ -25,7 +26,7 @@ export function ComparisonDialog({ state }: { state: MeridianShowcaseState }) {
                   <span>{product.destination || product.category}</span>
                   <h3>{product.name}</h3>
                   <dl>
-                    <div><dt>Price</dt><dd>${product.price.toLocaleString()} pp</dd></div>
+                    <div><dt>{party > 1 ? `Total for ${party}` : 'Price'}</dt><dd>${(product.price * party).toLocaleString('en-US')}</dd></div>
                     <div><dt>Duration</dt><dd>{product.available_sizes?.[0] ?? 'Flexible'}</dd></div>
                     <div><dt>Match</dt><dd>{product.similarity ? `${Math.round(product.similarity * 100)}%` : 'Catalog'}</dd></div>
                   </dl>

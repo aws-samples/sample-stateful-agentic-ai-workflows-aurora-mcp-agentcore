@@ -4,7 +4,6 @@
   .mc-trip.is-featured .mc-trip-open, .mds-trip-result-actions button.is-details,
   .mds-trip-confirm button, .mds-trip-modal-actions .is-primary,
   .mds-compare-copy .is-primary, .mds-popover-primary,
-  .mds-recovery-workspace .mds-decision-card-actions .is-primary,
   .mds-concierge-assistance-actions button.is-primary,
   .mds-inline-concierge-copy > footer button.is-primary,
   .mds-mobile-disruption-primary, .mds-recovery-launch-actions button,
@@ -24,7 +23,6 @@
 .mds-root[data-theme] .mds-desktop-app :is(
   .mds-trip-confirm button, .mds-trip-modal-actions .is-primary,
   .mds-compare-copy .is-primary, .mds-popover-primary,
-  .mds-recovery-workspace .mds-decision-card-actions .is-primary,
   .mds-concierge-assistance-actions button.is-primary,
   .mds-inline-concierge-copy > footer button.is-primary,
   .mds-mobile-disruption-primary, .mds-recovery-launch-actions button,

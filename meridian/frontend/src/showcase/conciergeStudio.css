@@ -2,19 +2,9 @@
    existing layout. The pane grows once to give an active conversation room. */
 .mds-root[data-theme] .mds-desktop-app.is-discovery {
   display: grid;
-  grid-template-columns: 0 minmax(0, 1fr) clamp(360px, 32vw, 540px);
-  grid-template-rows: 72px minmax(0, 1fr);
-  height: calc(100dvh - var(--mds-controls-height));
-  min-height: 0;
   overflow: hidden;
 }
-.mds-root[data-theme] .mds-desktop-app.is-discovery.has-conversation {
-  grid-template-columns: 0 minmax(0, 1fr) clamp(400px, 40vw, 680px);
-}
-.mds-root .is-discovery .mds-desktop-sidebar { display: none; }
 .mds-root .is-discovery .mds-shell-header {
-  grid-column: 1 / -1;
-  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 28px;
   padding: 0 32px;
   background: var(--mds-ground);
@@ -31,19 +21,6 @@
 .mds-root .is-discovery .mc-audience-brand .mds-brand-mark { display: none; }
 .mds-root .is-discovery .mds-shell-status { gap: 12px; }
 .mds-root .is-discovery .mds-shell-status .mds-status-pill { display: none; }
-.mds-root .is-discovery .mc-profile-toggle {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  cursor: pointer;
-}
-.mds-root .is-discovery .mc-profile-toggle img { width: 38px; height: 38px; object-fit: cover; object-position: center 25%; border-radius: 50%; }
-.mds-root[data-theme] .mds-desktop-app.is-discovery .mds-desktop-main { grid-column: 2; height: 100%; min-height: 0; }
 .mds-root .is-discovery .mc-workspace { padding: 28px 32px 24px; }
 .mds-root .is-discovery .mc-welcome { align-items: flex-end; gap: 12px; margin-bottom: 24px; }
 .mds-root .is-discovery .mc-welcome h1 { font: var(--mds-type-studio-display); letter-spacing: var(--mds-tracking-display); margin: 0 0 7px; text-wrap: balance; }
@@ -121,7 +98,6 @@
 .mds-root .is-discovery .mc-trip-skeleton.is-featured { min-height: clamp(330px, 40dvh, 500px); }
 .mds-root[data-theme] .mds-desktop-app.is-discovery .mds-desktop-right.is-concierge {
   display: flex;
-  grid-column: 3;
   padding: 0;
   border: 0;
   background: var(--mds-surface);
@@ -164,12 +140,6 @@
 .mds-root .is-discovery .mc-studio-brief summary > span:last-child { display: flex; align-items: center; gap: 6px; color: var(--mds-blue); }
 .mds-root .is-discovery .mc-studio-brief[open] summary svg { transform: rotate(180deg); }
 .mds-root .is-discovery .mc-studio-brief-body { max-height: 42dvh; overflow-y: scroll; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: auto; scrollbar-color: var(--mds-control-line) var(--mds-surface); padding: 16px 12px 28px 0; border-block: 1px solid var(--mds-separator); }
-.mds-root .is-discovery .mc-studio-context-values { display: grid; grid-template-columns: 1.25fr .75fr 1fr 1.1fr; gap: 10px; align-items: stretch; }
-.mds-root .is-discovery .mc-studio-context-values > span { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; text-align: center; color: var(--mds-label-2); font: var(--mds-type-footnote); }
-.mds-root .is-discovery .mc-studio-context-values > span + span { border-left: 1px solid var(--mds-separator); }
-.mds-root .is-discovery .mc-studio-context-values :is(img, .mds-traveler-initials) { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; object-position: center 25%; }
-.mds-root .is-discovery .mc-studio-context-values .mc-studio-person { align-items: start; color: var(--mds-label); }
-.mds-root .is-discovery .mc-studio-saved { min-height: 36px; padding: 6px 0; font: var(--mds-type-footnote); }
 .mds-root .is-discovery .mc-studio-compose { padding-top: 12px; flex: 0 0 auto; }
 .mds-root .is-discovery .mc-studio-compose .mds-chat-composer { border-radius: var(--mds-radius-full); border-color: var(--mds-separator); padding: 8px 10px 8px 20px; gap: 10px; }
 .mds-root .is-discovery .mc-composer-icon { display: none; }
@@ -182,9 +152,6 @@
 .mds-root .is-discovery .mds-chat-action-chip { min-height: 36px; }
 .mds-root .is-discovery .mds-chip-pop { bottom: calc(100% + 8px); top: auto; }
 .mds-root .is-discovery ::selection { background: var(--mds-action); color: var(--mds-on-action); }
-@media (prefers-reduced-motion: no-preference) {
-  .mds-root[data-theme] .mds-desktop-app.is-discovery { transition: grid-template-columns 260ms cubic-bezier(.22, 1, .36, 1); }
-}
 @media (max-width: 1200px) {
   .mds-root .is-discovery .mds-shell-header { padding-inline: 20px; gap: 18px; }
   .mds-root .is-discovery .mc-workspace { padding: 24px; }
@@ -194,19 +161,18 @@
 }
 @media (max-width: 1050px) {
   .mds-root[data-theme] .mds-desktop-app.is-discovery,
-  .mds-root[data-theme] .mds-desktop-app.is-discovery.has-conversation { display: flex; flex-direction: column; height: auto; min-height: 100dvh; overflow: visible; }
+  .mds-root[data-theme] .mds-desktop-app.is-discovery.has-conversation { display: flex; flex-direction: column; overflow: visible; }
   .mds-root .is-discovery .mds-shell-header { display: flex; flex-wrap: wrap; padding: 14px 20px 0; gap: 10px; }
   .mds-root .is-discovery .mds-shell-surface-nav { order: 3; flex: 1 1 100%; min-width: 0; overflow-x: auto; }
   .mds-root .is-discovery .mds-shell-status { margin-left: auto; }
   .mds-root .is-discovery .mds-surface-switch { width: max-content; }
-  .mds-root[data-theme] .mds-desktop-app.is-discovery .mds-desktop-main { height: auto; overflow: visible; flex: none; width: 100%; }
+  .mds-root[data-theme] .mds-desktop-app.is-discovery .mds-desktop-main { overflow: visible; flex: none; width: 100%; }
   .mds-root .is-discovery .mds-desktop-scroll { overflow: visible; }
   .mds-root .is-discovery .mc-studio-chat-jump { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin: 0 0 20px; padding: 10px 20px; border: 0; border-radius: var(--mds-radius-full); background: var(--mds-action); color: var(--mds-on-action); font: var(--mds-type-headline); cursor: pointer; }
   .mds-root[data-theme] .mds-desktop-app.is-discovery .mds-desktop-right.is-concierge { overflow: visible; width: 100%; }
   .mds-root .is-discovery .mc-studio-conversation { padding: 28px 24px 24px; min-height: 560px; }
   .mds-root .is-discovery .mc-studio-messages { max-height: 65dvh; min-height: 180px; }
   .mds-root .is-discovery .mc-studio-starters { padding: 12px 0 20px; }
-  .mds-root .is-discovery .mc-studio-context-values { max-width: 520px; }
   .mds-root .is-discovery .mc-studio-brief-body { max-height: 50dvh; }
   .mds-root .is-discovery .mc-supporting-trips .mc-trip { grid-template-columns: 160px minmax(0, 1fr); }
 }
@@ -224,11 +190,9 @@
   .mds-root .is-discovery .mc-supporting-trips .mc-save { top: 99px; bottom: auto; left: 7px; right: auto; background: var(--mds-ground); }
   .mds-root .is-discovery .mc-supporting-trips .mc-trip-meta { font: var(--mds-type-caption); }
   .mds-root .is-discovery .mc-studio-conversation { padding: 28px 18px; }
-  .mds-root .is-discovery .mc-studio-context-values { gap: 7px; }
 }
 @media (min-width: 1051px) and (max-height: 750px) {
   .mds-root .is-discovery .mc-studio-conversation { padding-block: 20px 12px; }
-  .mds-root .is-discovery .mc-studio-context-values { display: none; }
   .mds-root .is-discovery .mc-studio-starters { padding-top: 12px; }
 }
 
@@ -237,8 +201,6 @@
 .mds-root .is-discovery .mc-trip.is-featured .mc-trip-facts { flex:1 1 280px; }
 .mds-root .is-discovery .mc-supporting-trips .mc-trip-copy footer { gap:8px; flex-wrap:wrap; }
 .mds-root .is-discovery .mc-supporting-trips .mc-trip-facts { gap:4px 12px; }
-.mds-root .is-discovery .mc-studio-brief[open] ~ .mc-studio-context-values,
-.mds-root .is-discovery .mc-studio-context:has(.mc-studio-brief[open]) > .mc-studio-saved { display:none; }
 .mds-root .is-discovery .mc-studio-latest { flex:none; align-self:center; min-height:36px; font:var(--mds-type-footnote); }
 .mds-root .is-discovery .mc-studio-brief-body:focus-visible { outline:2px solid var(--mds-tint); outline-offset:2px; }
 
@@ -271,3 +233,22 @@
   }
 }
 .mds-root .is-discovery .mc-trip :is(.mc-trip-open, .mc-save):disabled { cursor: wait; }
+
+/* The headline names the trip, and one line says who it is for. */
+.mds-root .is-discovery .mc-trip-brief { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0; padding: 0; list-style: none; color: var(--mds-label-2); font: var(--mds-type-studio-body); }
+.mds-root .is-discovery .mc-more-trips { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 26px; }
+.mds-root .is-discovery .mc-more-trips h2 { margin: 0; font: var(--mds-type-title-2); letter-spacing: var(--mds-tracking-title); }
+.mds-root .is-discovery .mc-more-trips + .mc-supporting-trips { margin-top: 6px; }
+.mc-budget-note { color: var(--mds-green); font: var(--mds-type-headline); }
+.mc-budget-note.is-over { color: var(--mds-yellow); }
+.mds-root .is-discovery .mc-studio-context { padding-top: 6px; }
+.mds-root .is-discovery .mc-studio-brief summary { min-height: 44px; padding: 0; }
+/* After a question, a narrow screen shows the answer before the trips. */
+@media (max-width: 1050px) {
+  .mds-root .is-discovery.has-conversation .mds-desktop-right.is-concierge { order: 1; }
+  .mds-root .is-discovery.has-conversation .mds-desktop-main { order: 2; }
+  .mds-root .is-discovery.has-conversation .mc-studio-chat-jump { display: none; }
+  .mds-root .is-discovery.has-conversation .mc-studio-conversation { min-height: 0; }
+}
+
+.mds-root .mds-compare-copy > div:has(> button) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

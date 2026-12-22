@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ChevronDown, Expand, Monitor } from 'lucide-react';
+import { Expand, Settings2 } from 'lucide-react';
 import type { PresentationMode } from '../hooks/usePresentationMode';
 
 export function PresenterControls({ mode }: { mode: PresentationMode }) {
@@ -13,10 +13,6 @@ export function PresenterControls({ mode }: { mode: PresentationMode }) {
   }, []);
   return (
     <section className="mc-presenter-controls" aria-label="Presenter controls" hidden={mode.fullscreen}>
-      <div className="mc-presenter-caption">
-        <strong><Monitor size={17} aria-hidden="true" /> Presenter controls</strong>
-        <span>Hidden in fullscreen. Esc to return</span>
-      </div>
       <div className="mc-presenter-actions">
         <details className="mc-display-settings" ref={settings} onKeyDown={(event) => {
           if (event.key === 'Escape' && settings.current?.open) {
@@ -25,7 +21,9 @@ export function PresenterControls({ mode }: { mode: PresentationMode }) {
             event.stopPropagation();
           }
         }}>
-          <summary>Display settings<ChevronDown size={15} aria-hidden="true" /></summary>
+          <summary title="Display settings">
+            <Settings2 size={18} aria-hidden="true" /><span className="mds-visually-hidden">Display settings</span>
+          </summary>
           <div className="mc-display-settings-panel">
             <label className="mc-projector-option">
               <input type="checkbox" checked={mode.projector} onChange={(event) => mode.setProjector(event.target.checked)} />
@@ -36,11 +34,11 @@ export function PresenterControls({ mode }: { mode: PresentationMode }) {
             </button>
           </div>
         </details>
-        <button className="mc-present-button" type="button" aria-label="Present fullscreen" onClick={() => {
+        <button className="mc-present-button" type="button" aria-label="Present fullscreen" title="Present fullscreen, Esc to return" onClick={() => {
           if (settings.current) settings.current.open = false;
           void mode.present();
         }}>
-          <Expand size={17} aria-hidden="true" /> Present<span className="mc-fullscreen-label"> fullscreen</span>
+          <Expand size={18} aria-hidden="true" />
         </button>
       </div>
       {mode.error && <p className="mc-presenter-error" role="alert">{mode.error}</p>}

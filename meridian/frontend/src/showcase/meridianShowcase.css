@@ -19,16 +19,14 @@
    which would jank on a large tree) and disabled under reduced-motion. */
 @media (prefers-reduced-motion: no-preference) {
   .mds-root,
-  .mds-root .mds-panel,
-  .mds-root .mds-desktop-sidebar,
-  .mds-root .mds-desktop-dock,
-  .mds-root .mds-thinking,
-  .mds-root .mds-chat-composer textarea,
-  .mds-root .mds-chat-send,
-  .mds-root .mds-status-pill,
-  .mds-root .mds-msg-result-chip,
-  .mds-root .mds-nav-item,
-  .mds-root .mds-message-bubble {
+.mds-root .mds-panel,
+.mds-root .mds-desktop-dock,
+.mds-root .mds-thinking,
+.mds-root .mds-chat-composer textarea,
+.mds-root .mds-chat-send,
+.mds-root .mds-status-pill,
+.mds-root .mds-msg-result-chip,
+.mds-root .mds-message-bubble {
     transition: background-color 220ms ease, color 220ms ease,
       border-color 220ms ease, box-shadow 220ms ease;
   }
@@ -155,11 +153,9 @@
   --mds-stage-measure: 1560px;
 
   position: relative;
-  min-height: 100dvh;
   width: 100%;
   margin: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) var(--mds-right-rail);
   overflow: hidden;
   border: 0;
   border-radius: 0;
@@ -185,11 +181,6 @@
   z-index: 1;
 }
 
-.mds-fullbleed-route .mds-desktop-app {
-  min-height: 100dvh;
-}
-
-.mds-desktop-sidebar,
 .mds-desktop-right {
   min-width: 0;
   background: transparent;
@@ -204,14 +195,8 @@
    recoveryWorkspace.css. The compound selectors below outrank all of them on
    specificity, so the folded width wins whatever the viewport matches and
    whichever stylesheet loaded last. */
-.mds-desktop-app.is-rail-collapsed,
-.mds-desktop-app.is-sidebar-collapsed.is-rail-collapsed,
-.mds-desktop-app.is-finale.is-sidebar-collapsed.is-rail-collapsed {
+.mds-desktop-app.is-rail-collapsed {
   --mds-right-rail: 44px;
-}
-
-.mds-desktop-app {
-  transition: grid-template-columns 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .mds-desktop-right.is-collapsed {
@@ -300,27 +285,6 @@
   }
 }
 
-.mds-desktop-sidebar {
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 28px 18px;
-  border-right: 1px solid var(--mds-separator);
-  background: var(--mds-surface);
-  overflow: hidden;
-}
-
-.mds-brand {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  margin-bottom: 14px;
-  color: var(--mds-label);
-  font: var(--mds-type-title-1);
-  letter-spacing: var(--mds-tracking-display);
-}
-
 .mds-brand-mark {
   width: 32px;
   height: 32px;
@@ -330,90 +294,6 @@
   border: 0;
   border-radius: var(--mds-radius-s);
   filter: saturate(1.08) contrast(1.04);
-}
-
-.mds-nav-items {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.mds-nav-item {
-  position: relative;
-  min-height: 42px;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 0 13px 0 16px;
-  border: 0;
-  border-radius: var(--mds-radius-m);
-  color: var(--mds-label-2);
-  background: transparent;
-  font: var(--mds-type-body);
-  text-align: left;
-  white-space: nowrap;
-}
-
-.mds-nav-item.is-active,
-.mds-nav-item:hover {
-  color: var(--mds-label);
-  background: var(--mds-surface-2);
-}
-
-.mds-nav-item.is-active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 9px;
-  bottom: 9px;
-  width: 3px;
-  border-radius: 0 var(--mds-radius-s) var(--mds-radius-s) 0;
-  background: var(--mds-blue);
-}
-
-.mds-nav-item b {
-  min-width: 17px;
-  height: 17px;
-  display: grid;
-  place-items: center;
-  margin-left: auto;
-  border-radius: var(--mds-radius-full);
-  background: var(--mds-label-2);
-  color: var(--mds-ground);
-  font: var(--mds-type-caption);
-  font-weight: var(--mds-weight-bold);
-}
-
-.mds-nav-icon {
-  width: 17px;
-  height: 17px;
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0.92;
-}
-
-.mds-nav-icon svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.mds-sidebar-spacer {
-  flex: 1;
-}
-
-.mds-account-mini {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding-top: 14px;
-  border-top: 1px solid var(--mds-separator);
-}
-
-.mds-account-copy {
-  min-width: 0;
 }
 
 .mds-avatar {
@@ -439,14 +319,12 @@
   display: block;
 }
 
-.mds-account-copy strong,
 .mds-profile-line strong {
   display: block;
   color: var(--mds-label);
   font: var(--mds-type-headline);
 }
 
-.mds-account-copy span,
 .mds-profile-line small {
   display: block;
   margin-top: 3px;
@@ -457,33 +335,13 @@
   white-space: nowrap;
 }
 
-.mds-account-copy .mds-account-loyalty {
-  display: grid;
-  gap: 1px;
-  overflow: visible;
-  line-height: 1.25;
-  text-overflow: clip;
-  white-space: normal;
-}
-
-.mds-account-copy .mds-account-loyalty > span {
-  margin: 0;
-  overflow: visible;
-  font-size: inherit;
-  line-height: inherit;
-  text-overflow: clip;
-  white-space: nowrap;
-}
-
 .mds-desktop-main {
   /* Two-row layout: scrollable history above, sticky composer dock below.
      The main column is exactly viewport-tall so the dock can stay pinned
      to its bottom while everything else flows. */
   position: relative;
   min-width: 0;
-  height: 100dvh;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
 }
 
@@ -2330,7 +2188,6 @@
 }
 
 .mds-desktop-right {
-  height: 100dvh;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -3403,15 +3260,9 @@
 }
 
 @media (max-width: 1240px) {
-  .mds-fullbleed-route .mds-desktop-app {
-    min-height: 100dvh;
-    grid-template-columns: 190px minmax(0, 1fr);
-  }
 
   .mds-fullbleed-route .mds-desktop-right {
-    grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
     border-top: 1px solid var(--mds-separator);
     border-left: 0;
   }
@@ -3435,57 +3286,13 @@
 
 @media (max-width: 760px) {
   .mds-fullbleed-route .mds-desktop-app {
-    min-height: 100dvh;
     border: 0;
     border-radius: 0;
-    grid-template-columns: 1fr;
-  }
-
-  .mds-fullbleed-route .mds-desktop-sidebar {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    display: block;
-    padding: 14px;
-    border-right: 0;
-    border-bottom: 1px solid var(--mds-separator);
-  }
-
-  .mds-brand {
-    margin: 0 0 12px;
-  }
-
-  .mds-nav-items {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    scrollbar-width: none;
-  }
-
-  .mds-nav-items::-webkit-scrollbar {
-    display: none;
-  }
-
-  .mds-nav-items .mds-nav-item {
-    min-width: max-content;
-    flex: 0 0 auto;
-    padding: 0 12px;
-  }
-
-  .mds-sidebar-spacer,
-  .mds-account-mini,
-  .mds-desktop-sidebar > .mds-nav-item {
-    display: none;
   }
 
   .mds-fullbleed-route .mds-desktop-main,
   .mds-fullbleed-route .mds-desktop-right {
     padding: 18px;
-  }
-
-  .mds-fullbleed-route .mds-desktop-right {
-    grid-template-columns: 1fr;
   }
 
   .mds-workflow-kv {
@@ -3732,28 +3539,19 @@
 .mds-memory-disclosure { margin:0 0 16px; color:var(--mds-label-2); font: var(--mds-type-footnote); }
 
 @media (max-width:1450px) {
-  .mds-desktop-app { --mds-right-rail:340px; grid-template-columns:210px minmax(0,1fr) var(--mds-right-rail); }
+  .mds-desktop-app { --mds-right-rail:340px; }
   .mds-desktop-scroll { padding:26px 24px 20px; }
   .mds-desktop-dock { padding:12px 24px 18px; }
 }
 @media (max-width:1100px) {
-  .mds-desktop-app { grid-template-columns:82px minmax(0,1fr); overflow:auto; }
-  .mds-desktop-sidebar { grid-row:1 / span 2; }
-  .mds-brand { justify-content:center; }
-  .mds-nav-item { padding:0; justify-content:center; }
-  .mds-nav-icon { width:20px; height:20px; }
-  .mds-account-copy { display:none; }
-  .mds-desktop-right { grid-column:2; height:auto; min-height:0; }
+  .mds-desktop-app { overflow:auto; }
 }
 @media (max-width:760px) {
-  .mds-desktop-app { display:block; min-height:100dvh; overflow:visible; }
-  .mds-fullbleed-route .mds-desktop-sidebar { position:relative; height:auto; min-height:0; overflow:visible; }
-  .mds-brand { justify-content:flex-start; font: var(--mds-type-title-2); letter-spacing: var(--mds-tracking-title); }
-  .mds-nav-item { gap:6px; justify-content:flex-start; font: var(--mds-type-caption); }
-  .mds-fullbleed-route .mds-desktop-main { height:auto; min-height:100dvh; display:flex; flex-direction:column; padding:0; overflow:visible; }
+  .mds-desktop-app { display:block; overflow:visible; }
+  .mds-fullbleed-route .mds-desktop-main { display:flex; flex-direction:column; padding:0; overflow:visible; }
   .mds-desktop-scroll { overflow:visible; padding:24px 18px; }
   .mds-desktop-dock { position:sticky; bottom:0; z-index:15; padding:12px 18px calc(14px + env(safe-area-inset-bottom)); }
-  .mds-fullbleed-route .mds-desktop-right { height:auto; min-height:0; padding:18px; display:block; }
+  .mds-fullbleed-route .mds-desktop-right { padding:18px; display:block; }
   .mds-status-pill { max-width:none; gap:6px; padding-inline:9px; white-space:nowrap; }
   .mds-status-sep,.mds-status-unit { display:none; }
   .mds-trip-modal { display:block; }.mds-trip-modal-visual { min-height:260px; }.mds-trip-modal-body { padding:22px 18px; }.mds-trip-facts { grid-template-columns:1fr; }

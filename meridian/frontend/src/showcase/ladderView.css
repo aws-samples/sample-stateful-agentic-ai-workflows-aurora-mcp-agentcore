@@ -1,0 +1,43 @@
+/* Capability ladder: phases as tabs, one statement, two prompts, evidence beside them. */
+.mds-root[data-theme] .is-ladder .mds-desktop-scroll { align-content: start; padding: 28px 32px 24px; }
+.mds-root[data-theme] .mds-desktop-app.is-proof .mds-desktop-scroll > * { width: 100%; max-width: 1080px; margin-inline: auto; }
+.mds-root[data-theme] .mds-desktop-app .mds-ladder-nav { margin: 0 auto 26px; padding: 0; border-bottom: 1px solid var(--mds-separator); }
+.mds-root[data-theme] .mds-desktop-app .mds-ladder-nav-rungs { display: flex; gap: 30px; margin: 0; padding: 0; overflow-x: auto; scrollbar-width: none; }
+.mds-root[data-theme] .mds-desktop-app .mds-ladder-nav-rung {
+  display: flex; align-items: baseline; gap: 8px; min-height: 58px; padding: 0 0 12px; border: 0;
+  border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--mds-label-2);
+}
+.mds-root[data-theme] .mds-desktop-app .mds-ladder-nav-rung:hover { background: none; color: var(--mds-label); }
+.mds-root[data-theme] .mds-desktop-app .mds-ladder-nav-rung.is-active { border-bottom-color: var(--mds-tint); background: none; color: var(--mds-label); }
+.mds-root[data-theme] .mds-desktop-app .mds-ladder-nav-rung:is(*, .is-active, .is-carried) .mds-ladder-nav-index {
+  display: block; width: auto; height: auto; border: 0; border-radius: 0; background: none; color: inherit; font: var(--mds-type-title-3);
+}
+.mds-root[data-theme] .mds-desktop-app .mds-ladder-nav-copy { display: grid; gap: 1px; text-align: left; }
+.mds-root[data-theme] .mds-desktop-app .mds-ladder-nav-copy strong { color: inherit; font: var(--mds-type-title-3); }
+.mds-root[data-theme] .mds-desktop-app .mds-ladder-nav-rung:is(*, .is-active) small { display: block; color: var(--mds-label-3); font: var(--mds-type-footnote); }
+.mds-root[data-theme] .is-ladder .mc-capability-brief h1 { margin: 0; font: var(--mds-type-large-title); letter-spacing: var(--mds-tracking-display); text-wrap: balance; }
+.mds-root[data-theme] .is-ladder :is(.mc-capability-description, .mc-capability-callout) { font: var(--mds-type-studio-body); }
+.mds-root[data-theme] .is-ladder .mc-capability-callout { color: var(--mds-label-2); }
+.mds-root[data-theme] .mds-desktop-app .mc-capability-details > summary {
+  min-height: 44px; padding: 0; border: 0; border-radius: var(--mds-radius-s); background: none; color: var(--mds-blue); font: var(--mds-type-body);
+}
+.mds-root[data-theme] .mds-desktop-app .mc-capability-details > summary:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
+.mds-root[data-theme] .mds-desktop-app .mc-capability-details > summary svg { color: inherit; }
+.mds-root[data-theme] .is-ladder .mc-ladder-empty { display: block; margin: 0; padding: 8px 0 0; }
+.mds-root[data-theme] .is-ladder .mc-ladder-empty-lead { margin: 0 0 12px; color: var(--mds-label-2); font: var(--mds-type-body); text-align: left; }
+.mds-root[data-theme] .is-ladder .mc-ladder-empty-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; width: 100%; max-width: none; margin: 0; }
+.mds-root[data-theme] .is-ladder .mc-ladder-empty-card {
+  min-height: 92px; padding: 16px 20px; border: 0; border-radius: var(--mds-radius-l); background: var(--mds-surface);
+}
+.mds-root[data-theme] .is-ladder .mc-ladder-empty-card:hover { background: var(--mds-surface-2); }
+.mds-root[data-theme] .is-ladder .mc-ladder-empty-card.is-works small { color: var(--mds-green); }
+.mds-root[data-theme] .is-ladder .mc-ladder-empty-card.is-stretch small { color: var(--mds-yellow); }
+.mds-root[data-theme] .mds-desktop-app.is-ladder .mds-desktop-dock { padding: 14px 32px 20px; border-top: 1px solid var(--mds-separator); background: var(--mds-ground); }
+.mds-root[data-theme] .mds-desktop-app.is-ladder .mds-desktop-dock > * { max-width: 1080px; margin-inline: auto; }
+.mds-root[data-theme] .is-ladder .mds-desktop-right { background: var(--mds-surface); }
+.mds-root[data-theme] .is-ladder .mds-desktop-right .mds-panel { border: 0; background: none; }
+@media (max-width: 700px) {
+  .mds-root[data-theme] .is-ladder .mds-desktop-scroll { padding: 20px 16px; }
+  .mds-root[data-theme] .is-ladder .mc-ladder-empty-cards { grid-template-columns: minmax(0, 1fr); }
+  .mds-root[data-theme] .mds-desktop-app.is-ladder .mds-desktop-dock { padding: 12px 16px 16px; }
+}

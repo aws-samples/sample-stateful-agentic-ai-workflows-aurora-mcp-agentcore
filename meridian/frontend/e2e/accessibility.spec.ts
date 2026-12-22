@@ -45,7 +45,7 @@ for (const theme of ['light', 'dark']) for (const width of [1920, 1280, 960, 320
       await page.goto(`/showcase?present=1&view=${view}&theme=${theme}`);
       await expect(page.locator('.mds-root')).toHaveAttribute('data-theme', theme);
       await expect(page.locator('.mds-root')).toHaveAttribute('data-projector-readability', 'true');
-      await expect(page.locator('.mds-desktop-sidebar')).toBeHidden();
+      await expect(page.locator('.mds-shell-header')).toHaveCount(1);
       const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
       expect(audit.violations.map(v => ({ id: v.id, targets: v.nodes.map(n => n.target) })), view).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), view).toBe(true);
@@ -236,7 +236,7 @@ for (const theme of ['dark', 'light']) {
       }
       await page.goto(`/showcase?present=1&view=recovery&theme=${theme}`);
       await page.getByRole('button', { name: 'Start recovery' }).click();
-      await expect(page.locator('.mds-recovery-decision-system')).toBeVisible();
+      await expect(page.locator('.mc-options')).toBeVisible();
       const found = await projectorLegibility(page);
       expect(found.small, `paused recovery at ${width}: text below footnote`).toEqual([]);
       expect(found.tiny, `paused recovery at ${width}: controls under 32px`).toEqual([]);
@@ -496,7 +496,7 @@ for (const theme of ['light', 'dark']) {
     for (const width of [1440, 900, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`/showcase?view=briefing&theme=${theme}`);
-      await expect(page.locator('.mds-desktop-sidebar')).toBeHidden();
+      await expect(page.locator('.mds-shell-header')).toHaveCount(1);
       const architecture = width > 900
         ? page.getByRole('img', { name: /Meridian request and state architecture/ })
         : page.getByRole('list', { name: 'Meridian request and state architecture' });

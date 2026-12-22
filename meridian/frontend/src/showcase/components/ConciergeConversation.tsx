@@ -1,11 +1,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowRight, CalendarDays, ChevronDown, Heart, Loader2, Plane, Search, UsersRound, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ChevronDown, Loader2, Search, X } from 'lucide-react';
 import { ChatComposer } from './ChatComposer';
 import { ShowcaseMarkdown } from './ChatTranscript';
 import { ConciergeBell } from '../icons/TravelIcons';
 import { ConciergeRail } from '../surfaces/ConciergeRail';
 import { TripHoldReceipt } from './TripHoldReceipt';
-import { TravelerAvatar } from './TravelerAvatar';
 import type { MeridianShowcaseState } from '../hooks/useMeridianShowcase';
 import type { Message } from '../../types';
 import { useStreamingText } from '../hooks/useStreamingText';
@@ -51,12 +50,8 @@ export function ConciergeConversation({ state, onSaved, onRecovery, onReviewReco
   const [hasMoreBelow, setHasMoreBelow] = useState(false);
   const userCount = state.messages.filter(message => message.role === 'user').length;
   const hasTurn = state.messages.length > 0;
-  const profile = state.travelerProfile ?? state.previewProfile;
   const busy = state.isLoading || state.memoryLoading;
   const latestHold = state.tripHolds?.[state.tripHolds.length - 1];
-  const dates = state.chatFilters.startDate
-    ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(`${state.chatFilters.startDate}T12:00:00`))
-    : 'Dates not set';
 
   useEffect(() => {
     if (!openTravelBrief || !briefRef.current) return;
@@ -65,6 +60,12 @@ export function ConciergeConversation({ state, onSaved, onRecovery, onReviewReco
     briefRef.current.scrollIntoView?.({ block: 'nearest' });
     onTravelBriefOpened?.();
   }, [openTravelBrief, onTravelBriefOpened]);
+
+  // On a narrow screen the conversation moves above the trips with the first question.
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (hasTurn && window.matchMedia?.('(max-width: 1050px)').matches) section.current?.scrollIntoView?.({ block: 'start' });
+  }, [hasTurn]);
 
   const measureScrollPosition = useCallback(() => {
     const pane = scrollRef.current;
@@ -128,9 +129,9 @@ export function ConciergeConversation({ state, onSaved, onRecovery, onReviewReco
     ? [...state.messages, { role: 'bot' as const, text: '', streaming: true }]
     : state.messages;
 
-  return <section className={`mc-studio-conversation${hasTurn ? ' has-messages' : ''}`} aria-label="Your concierge">
+  return <section ref={section} className={`mc-studio-conversation${hasTurn ? ' has-messages' : ''}`} aria-label="Your concierge">
     <header className="mc-studio-conversation-header">
-      <div><h2>Your concierge</h2><p>{hasTurn ? 'A little planning. More to look forward to.' : 'Tell me what your next trip looks like.'}</p></div>
+      <div><h2>Your concierge</h2>{!hasTurn && <p>Tell me what your next trip looks like.</p>}</div>
       {hasTurn && <button type="button" className="mc-text-button" onClick={state.clearChat} disabled={busy}>New chat</button>}
     </header>
     <div className="mc-studio-messages" ref={scrollRef} tabIndex={0} role="region" aria-label="Concierge responses"
@@ -160,16 +161,9 @@ export function ConciergeConversation({ state, onSaved, onRecovery, onReviewReco
     }}>Latest activity<ChevronDown size={16} aria-hidden="true" /></button>}
     <div className="mc-studio-context">
       <details className="mc-studio-brief" ref={briefRef}>
-        <summary><span>Your travel context</span><span>View travel brief<ChevronDown size={15} aria-hidden="true" /></span></summary>
+        <summary><span>What I know about you</span><span>View travel brief<ChevronDown size={15} aria-hidden="true" /></span></summary>
         <div className="mc-studio-brief-body" role="region" aria-label="Travel brief details" tabIndex={0}><ConciergeRail state={state} onSaved={onSaved} onRecovery={onRecovery} onPreferences={onPreferences} /></div>
       </details>
-      <div className="mc-studio-context-values">
-        <span className="mc-studio-person"><TravelerAvatar traveler={state.traveler} width={40} height={40} />{state.traveler.name}</span>
-        <span><Plane size={20} aria-hidden="true" />{profile?.home_airport || 'Airport not set'}</span>
-        <span><UsersRound size={20} aria-hidden="true" />{state.travelersCount ? `${state.travelersCount} ${state.travelersCount === 1 ? 'adult' : 'adults'}` : 'Party not set'}</span>
-        <span><CalendarDays size={20} aria-hidden="true" />{dates}</span>
-      </div>
-      <button type="button" className="mc-studio-saved mc-text-button" onClick={onSaved}><Heart size={15} aria-hidden="true" />Saved trips{state.savedTrips.length > 0 ? ` (${state.savedTrips.length})` : ''}<ArrowRight size={14} aria-hidden="true" /></button>
     </div>
     <div className="mc-studio-compose" id="concierge-compose"><ChatComposer state={state} conciergeMode hideStarters /></div>
   </section>;

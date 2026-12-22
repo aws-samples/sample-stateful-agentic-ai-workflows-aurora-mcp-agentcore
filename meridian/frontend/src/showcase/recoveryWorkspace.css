@@ -150,11 +150,6 @@
 /* The capability ladder is presented to a room, not used at laptop distance.
    Keep its essential copy above the projector legibility floor while leaving
    dense implementation details subordinate in the proof rail. */
-.mds-desktop-app.is-projector.is-proof .mds-nav-item {
-  min-height: 46px;
-  font: var(--mds-type-body);
-  font-weight: var(--mds-weight-medium);
-}
 
 .mds-desktop-app.is-projector.is-proof .mds-message-role {
   font: var(--mds-type-footnote);
@@ -217,101 +212,21 @@
 
 /* Both steps share the finale's shell geometry, so switching views never moves
    the sidebar, main stage, or proof rail. */
-.mds-desktop-app {
-  /* Narrower chrome so the transcript and result cards get the width. */
-  grid-template-columns: 212px minmax(0, 1fr) 384px;
-  transition: grid-template-columns 220ms cubic-bezier(0.2, 0.72, 0.2, 1);
-}
 
 /* The proof rail is present on every rung, recovery included, so the finale
    keeps the same three-column shape as the rest of the ladder. */
-.mds-desktop-app.is-finale {
-  grid-template-columns: 212px minmax(0, 1fr) 384px;
-}
 
 /* The evidence rail's width is a token so the drawer can collapse it. These
    used to hardcode 384px, which silently won over --mds-right-rail and left
    the folded drawer sitting in a 384px track with 340px of dead space beside
    it. Keep 384 as this layout's value, but let the token carry it. */
-.mds-desktop-app.is-sidebar-collapsed {
-  --mds-right-rail: 384px;
-  grid-template-columns: 76px minmax(0, 1fr) var(--mds-right-rail);
-}
-
-.mds-desktop-app.is-finale.is-sidebar-collapsed {
-  --mds-right-rail: 384px;
-  grid-template-columns: 76px minmax(0, 1fr) var(--mds-right-rail);
-}
 
 /* Shared sidebar typography, using the finale's treatment so the chrome does not
    change weight or family when the demo advances. Sizing and family only — the
    finale keeps its own spacing and colors in the .is-experience rules below. */
-.mds-desktop-app .mds-brand {
-  font: var(--mds-type-title-1);
-  letter-spacing: var(--mds-tracking-display);
-}
-
-.mds-desktop-app .mds-nav-item {
-  font: var(--mds-type-title-3);
-  font-weight: var(--mds-weight-medium);
-  letter-spacing: var(--mds-tracking-title);
-}
-
-.mds-desktop-app .mds-account-copy strong {
-  font: var(--mds-type-body);
-}
-
-.mds-desktop-app .mds-account-copy .mds-account-loyalty {
-  font: var(--mds-type-footnote);
-  line-height: 1.25;
-}
 
 /* The ladder and finale share one product chrome. Geometry remains step-specific,
    but these palette tokens come from the Stateful Recovery finale in both themes. */
-.mds-desktop-app .mds-desktop-sidebar {
-  border-right-color: var(--mds-separator);
-  background: var(--mds-surface);
-}
-
-.mds-desktop-app .mds-brand {
-  color: var(--mds-label);
-}
-
-.mds-desktop-app .mds-nav-item {
-  border: 0;
-  color: var(--mds-label-2);
-  background: transparent;
-}
-
-.mds-desktop-app .mds-nav-item:hover {
-  color: var(--mds-label);
-  background: var(--mds-surface-2);
-}
-
-.mds-desktop-app .mds-nav-item.is-active {
-  color: var(--mds-label);
-  background: var(--mds-surface-2);
-}
-
-.mds-desktop-app .mds-nav-item.is-active::before {
-  background: var(--mds-blue);
-}
-
-.mds-desktop-app .mds-account-mini {
-  border-top-color: var(--mds-separator);
-}
-
-.mds-desktop-app .mds-account-mini:hover strong {
-  color: var(--mds-blue);
-}
-
-.mds-desktop-app .mds-account-copy strong {
-  color: var(--mds-label);
-}
-
-.mds-desktop-app .mds-account-copy .mds-account-loyalty {
-  color: var(--mds-label-3);
-}
 
 .mds-desktop-app .mds-desktop-main {
   background: var(--mds-ground);
@@ -334,67 +249,6 @@
   background: var(--mds-ground);
 }
 
-.mds-desktop-app .mds-desktop-sidebar {
-  padding: 30px 20px 24px;
-  transition:
-    padding 220ms cubic-bezier(0.2, 0.72, 0.2, 1),
-    background-color 220ms ease,
-    border-color 220ms ease;
-}
-
-.mds-desktop-app .mds-sidebar-head {
-  position: relative;
-  display: block;
-  padding-top: 44px;
-  margin-bottom: 25px;
-}
-
-.mds-desktop-app .mds-brand {
-  gap: 12px;
-  min-width: 0;
-  margin: 0;
-}
-
-.mds-desktop-app .mds-brand-name {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.mds-desktop-app .mds-sidebar-toggle {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid var(--mds-control-line);
-  border-radius: var(--mds-radius-s);
-  color: var(--mds-label-2);
-  background: var(--mds-surface);
-  box-shadow: none;
-  transition:
-    color 150ms ease,
-    background-color 150ms ease,
-    border-color 150ms ease,
-    transform 150ms ease;
-}
-
-.mds-desktop-app .mds-sidebar-toggle:hover {
-  color: var(--mds-label);
-  border-color: var(--mds-control-line);
-  background: var(--mds-surface-2);
-  transform: translateY(-1px);
-}
-
-.mds-desktop-app .mds-sidebar-toggle:focus-visible {
-  outline: 2px solid var(--mds-tint);
-  outline-offset: 2px;
-}
-
 .mds-desktop-app .mds-brand-mark {
   width: 44px;
   height: 44px;
@@ -403,132 +257,8 @@
   background: transparent;
 }
 
-.mds-desktop-app .mds-nav-items {
-  gap: 8px;
-}
-
-.mds-desktop-app .mds-nav-item {
-  min-height: 48px;
-  gap: 13px;
-  padding: 0 14px 0 17px;
-  border-radius: var(--mds-radius-m);
-  font: var(--mds-type-title-3);
-  font-weight: var(--mds-weight-medium);
-  letter-spacing: var(--mds-tracking-title);
-  transition: color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
-}
-
-.mds-desktop-app .mds-nav-item.is-active::before {
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  background: var(--mds-blue);
-}
-
-.mds-desktop-app .mds-nav-icon {
-  width: 20px;
-  height: 20px;
-}
-
-.mds-desktop-app .mds-nav-label {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.mds-desktop-app .mds-account-mini {
-  width: 100%;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 11px;
-  padding: 17px 4px 0;
-  border: 0;
-  border-top: 1px solid var(--mds-separator);
-  color: inherit;
-  background: transparent;
-  text-align: left;
-}
-
-.mds-desktop-app .mds-account-mini:hover strong {
-  color: var(--mds-blue);
-}
-
-.mds-desktop-app .mds-account-mini .mds-avatar {
-  width: 44px;
-  height: 44px;
-}
-
-.mds-desktop-app .mds-account-copy strong {
-  font: var(--mds-type-body);
-}
-
-.mds-account-chevron {
-  color: var(--mds-label-2);
-  font: var(--mds-type-title-1);
-  font-weight: var(--mds-weight-regular);
-  letter-spacing: var(--mds-tracking-display);
-}
-
-.mds-desktop-app.is-sidebar-collapsed .mds-desktop-sidebar {
-  padding-inline: 15px;
-}
-
-.mds-desktop-app.is-sidebar-collapsed .mds-sidebar-head {
-  display: grid;
-  grid-template-columns: 1fr;
-  justify-items: center;
-  gap: 12px;
-  padding-top: 0;
-}
-
-.mds-desktop-app.is-sidebar-collapsed .mds-sidebar-toggle {
-  position: static;
-}
-
-.mds-desktop-app.is-sidebar-collapsed .mds-brand {
-  justify-content: center;
-}
-
-.mds-desktop-app.is-sidebar-collapsed .mds-brand-name,
-.mds-desktop-app.is-sidebar-collapsed .mds-nav-label {
-  display: none;
-}
-
-.mds-desktop-app.is-sidebar-collapsed .mds-nav-item {
-  justify-content: center;
-  gap: 0;
-  padding-inline: 0;
-}
-
-.mds-desktop-app.is-sidebar-collapsed .mds-nav-item b {
-  position: absolute;
-  top: 5px;
-  right: 4px;
-  min-width: 15px;
-  height: 15px;
-  margin: 0;
-  font: var(--mds-type-caption);
-  font-weight: var(--mds-weight-bold);
-}
-
-.mds-desktop-app.is-sidebar-collapsed .mds-account-mini {
-  grid-template-columns: 1fr;
-  justify-items: center;
-  gap: 0;
-  padding-inline: 0;
-}
-
-.mds-desktop-app.is-sidebar-collapsed .mds-account-copy,
-.mds-desktop-app.is-sidebar-collapsed .mds-account-chevron {
-  display: none;
-}
-
 .mds-desktop-app.is-experience .mds-desktop-main {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  height: 100dvh;
   overflow: hidden;
 }
 
@@ -569,65 +299,6 @@
   display: grid;
   gap: 15px;
   padding-bottom: 4px;
-}
-
-.mds-recovery-layout-review {
-  min-height: 50px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 6px 8px 6px 14px;
-  border: 0;
-  border-radius: var(--mds-radius-m);
-  background: var(--mds-surface);
-}
-
-.mds-recovery-layout-review > span {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.mds-recovery-layout-review strong {
-  color: var(--mds-label);
-  font: var(--mds-type-headline);
-  font-weight: var(--mds-weight-bold);
-}
-
-.mds-recovery-layout-review small {
-  overflow: hidden;
-  color: var(--mds-label-3);
-  font: var(--mds-type-footnote);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mds-recovery-layout-review > div {
-  flex: 0 0 auto;
-  display: inline-flex;
-  gap: 3px;
-  padding: 3px;
-  border: 0;
-  border-radius: var(--mds-radius-m);
-  background: var(--mds-surface-2);
-}
-
-.mds-recovery-layout-review button {
-  min-height: 32px;
-  padding: 0 14px;
-  border: 1px solid transparent;
-  border-radius: var(--mds-radius-s);
-  color: var(--mds-label-3);
-  background: transparent;
-  font: var(--mds-type-footnote);
-  font-weight: var(--mds-weight-bold);
-}
-
-.mds-recovery-layout-review button.is-active {
-  color: var(--mds-label);
-  background: var(--mds-blue-fill);
-  border-color: var(--mds-control-line);
 }
 
 .mds-recovery-workspace.is-running .mds-recovery-overview {
@@ -1023,27 +694,6 @@
 
 /* Laptop and tablet layouts retain every workflow control. */
 @media (max-width: 1500px) {
-  .mds-desktop-app {
-    grid-template-columns: 196px minmax(0, 1fr) 320px;
-  }
-
-  .mds-desktop-app .mds-brand {
-    gap: 10px;
-    font: var(--mds-type-title-1);
-    letter-spacing: var(--mds-tracking-display);
-  }
-
-  .mds-desktop-app.is-finale {
-    grid-template-columns: 218px minmax(0, 1fr);
-  }
-
-  .mds-desktop-app.is-sidebar-collapsed {
-    grid-template-columns: 76px minmax(0, 1fr) 384px;
-  }
-
-  .mds-desktop-app.is-finale.is-sidebar-collapsed {
-    grid-template-columns: 76px minmax(0, 1fr);
-  }
 
   .mds-desktop-app:is(.is-proof, .is-experience) .mds-desktop-scroll {
     padding: 24px 22px 20px;
@@ -1052,108 +702,15 @@
 
 @media (max-width: 1180px) {
   .mds-desktop-app {
-    grid-template-columns: 218px minmax(0, 1fr);
     overflow: auto;
-  }
-
-  .mds-desktop-app.is-finale {
-    grid-template-columns: 218px minmax(0, 1fr);
-  }
-
-  .mds-desktop-app.is-sidebar-collapsed,
-  .mds-desktop-app.is-finale.is-sidebar-collapsed {
-    grid-template-columns: 82px minmax(0, 1fr);
-  }
-
-  .mds-desktop-app .mds-desktop-sidebar {
-    grid-row: 1 / span 2;
-  }
-
-  .mds-desktop-app.is-sidebar-collapsed .mds-desktop-sidebar {
-    padding-inline: 12px;
-  }
-
-  .mds-desktop-app.is-sidebar-collapsed .mds-brand {
-    justify-content: center;
-  }
-
-  .mds-desktop-app.is-sidebar-collapsed .mds-nav-item {
-    justify-content: center;
-    padding: 0;
-  }
-
-  .mds-desktop-app.is-sidebar-collapsed .mds-account-mini {
-    grid-template-columns: 1fr;
-    justify-items: center;
-  }
-
-  .mds-desktop-app.is-sidebar-collapsed .mds-account-copy,
-  .mds-desktop-app.is-sidebar-collapsed .mds-account-chevron {
-    display: none;
-  }
-
-  .mds-desktop-app .mds-desktop-main {
-    grid-column: 2;
-    height: auto;
-    min-height: 100dvh;
-  }
-
-  .mds-desktop-app .mds-desktop-right {
-    grid-column: 2;
-    height: auto;
   }
 }
 
 @media (max-width: 760px) {
-  .mds-desktop-app .mds-sidebar-head {
-    display: block;
-    padding-top: 0;
-    margin: 0;
-  }
-
-  .mds-desktop-app .mds-sidebar-toggle {
-    display: none;
-  }
-
-  .mds-desktop-app:is(.is-discovery, .is-proof, .is-experience) .mds-nav-item {
-    width: 44px;
-    min-width: 44px;
-    min-height: 44px;
-    justify-content: center;
-    gap: 0;
-    padding: 0;
-  }
-
-  .mds-desktop-app:is(.is-discovery, .is-proof, .is-experience) .mds-nav-label {
-    display: none;
-  }
 
   .mds-desktop-app.is-proof {
     display: block;
-    min-height: 100dvh;
     overflow: visible;
-  }
-
-  .mds-desktop-app.is-proof .mds-desktop-sidebar {
-    position: sticky;
-    top: 0;
-    z-index: 30;
-    height: auto;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 10px;
-    padding: 12px 14px;
-    border-right: 0;
-    border-bottom: 1px solid var(--mds-separator);
-    overflow: visible;
-  }
-
-  .mds-desktop-app.is-proof .mds-brand {
-    justify-content: flex-start;
-    margin: 0;
-    font: var(--mds-type-title-1);
-    letter-spacing: var(--mds-tracking-display);
   }
 
   .mds-desktop-app.is-proof .mds-brand-mark {
@@ -1161,34 +718,7 @@
     height: 36px;
   }
 
-  .mds-desktop-app.is-proof .mds-nav-items {
-    flex-direction: row;
-    justify-content: flex-end;
-    overflow: visible;
-  }
-
-  .mds-desktop-app.is-proof .mds-nav-item {
-    width: 44px;
-    min-height: 44px;
-    display: none;
-    justify-content: center;
-    padding: 0;
-  }
-
-  .mds-desktop-app.is-proof .mds-nav-item:first-child,
-  .mds-desktop-app.is-proof .mds-nav-item:nth-child(2),
-  .mds-desktop-app.is-proof .mds-nav-item:nth-child(5) {
-    display: flex;
-  }
-
-  .mds-desktop-app.is-proof .mds-sidebar-spacer,
-  .mds-desktop-app.is-proof .mds-account-mini {
-    display: none;
-  }
-
   .mds-desktop-app.is-proof .mds-desktop-main {
-    height: auto;
-    min-height: 100dvh;
     display: flex;
     flex-direction: column;
     overflow: visible;
@@ -1207,35 +737,11 @@
   }
 
   .mds-desktop-app.is-proof .mds-desktop-right {
-    height: auto;
-    min-height: 0;
     padding: 0 14px 24px;
   }
 
   .mds-desktop-app.is-experience {
     display: block;
-    min-height: 100dvh;
-  }
-
-  .mds-desktop-app.is-experience .mds-desktop-sidebar {
-    position: sticky;
-    top: 0;
-    z-index: 30;
-    height: auto;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 10px;
-    padding: 12px 14px;
-    border-right: 0;
-    border-bottom: 1px solid var(--mds-separator);
-  }
-
-  .mds-desktop-app.is-experience .mds-brand {
-    justify-content: flex-start;
-    margin: 0;
-    font: var(--mds-type-title-1);
-    letter-spacing: var(--mds-tracking-display);
   }
 
   .mds-desktop-app.is-experience .mds-brand-mark {
@@ -1243,30 +749,7 @@
     height: 36px;
   }
 
-  .mds-desktop-app.is-experience .mds-nav-items {
-    flex-direction: row;
-    justify-content: flex-end;
-  }
-
-  .mds-desktop-app.is-experience .mds-nav-item {
-    width: 44px;
-    min-height: 44px;
-    display: none;
-  }
-
-  .mds-desktop-app.is-experience .mds-nav-item:first-child,
-  .mds-desktop-app.is-experience .mds-nav-item:nth-child(2),
-  .mds-desktop-app.is-experience .mds-nav-item:nth-child(5) {
-    display: flex;
-  }
-
-  .mds-desktop-app.is-experience .mds-sidebar-spacer,
-  .mds-desktop-app.is-experience .mds-account-mini {
-    display: none;
-  }
-
   .mds-desktop-app.is-experience .mds-desktop-main {
-    min-height: auto;
     overflow: visible;
   }
 
@@ -1297,7 +780,6 @@
   }
 
   .mds-desktop-app.is-experience .mds-desktop-right {
-    height: auto;
     padding: 0 14px 24px;
   }
 
@@ -1307,18 +789,6 @@
    The finale is an airline-recovery decision surface, not a destination
    gallery. These cards rely on route geometry, live facts, observed proof,
    and explicit traveler actions instead of large catalog photography. */
-
-.mds-recovery-decision-system {
-  display: grid;
-  gap: 14px;
-}
-
-.mds-recovery-active-console {
-  min-width: 0;
-  display: grid;
-  gap: 14px;
-  scroll-margin-top: 10px;
-}
 
 .mds-recovery-launch-system {
   display: grid;
@@ -1765,17 +1235,6 @@
   font: var(--mds-type-footnote);
 }
 
-.mds-recovery-launch-card > .mds-decision-route {
-  margin: 0;
-  padding: 12px 0 18px;
-  border-top: 1px solid var(--mds-separator);
-  border-bottom: 0;
-}
-
-.mds-recovery-launch-card > .mds-decision-route em {
-  color: var(--mds-yellow);
-}
-
 .mds-recovery-timeline-heading {
   z-index: 1;
   display: flex;
@@ -1997,18 +1456,6 @@
   font-weight: var(--mds-weight-semibold);
 }
 
-.mds-recovery-decision-primary,
-.mds-recovery-decision-support {
-  min-width: 0;
-  display: grid;
-  align-content: start;
-  gap: 14px;
-}
-
-.mds-recovery-decision-support {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .mds-decision-card {
   min-width: 0;
   overflow: hidden;
@@ -2053,11 +1500,6 @@
   color: var(--mds-label-2);
 }
 
-.mds-recommended-plan-card .mds-decision-card-kicker {
-  color: var(--mds-label);
-  font-weight: var(--mds-weight-bold);
-}
-
 .mds-decision-status {
   min-height: 26px;
   display: inline-flex;
@@ -2091,627 +1533,11 @@
   background: var(--mds-green-fill);
 }
 
-.mds-recommended-plan-card {
-  position: relative;
-}
-
-.mds-recommended-plan-media {
-  position: relative;
-  height: 168px;
-  overflow: hidden;
-  margin: 8px 18px 0;
-  border-radius: var(--mds-radius-m);
-  background: var(--mds-surface-2);
-}
-
-.mds-recommended-plan-media .mds-trip-visual {
-  width: 100%;
-  height: 100%;
-}
-
-.mds-recommended-plan-media > em {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  min-height: 27px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--mds-radius-full);
-  color: var(--mds-label);
-  background: var(--mds-surface);
-  font: var(--mds-type-footnote);
-  font-weight: var(--mds-weight-bold);
-  font-style: normal;
-}
-
-.mds-recommended-plan-title {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 22px;
-  padding: 16px 24px 16px;
-}
-
-.mds-recommended-plan-title > div:first-child {
-  min-width: 0;
-  display: grid;
-  gap: 6px;
-}
-
-.mds-recommended-plan-title small {
-  color: var(--mds-label-2);
-  font: var(--mds-type-footnote);
-  font-weight: var(--mds-weight-bold);
-}
-
-.mds-recommended-plan-title strong {
-  overflow-wrap: anywhere;
-  color: var(--mds-label);
-  font: var(--mds-type-title-1);
-  line-height: 1.12;
-  letter-spacing: var(--mds-tracking-display);
-}
-
-.mds-recommended-plan-title p {
-  display: -webkit-box;
-  max-width: 720px;
-  margin: 2px 0 0;
-  overflow: hidden;
-  color: var(--mds-label-2);
-  font: var(--mds-type-body);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.mds-recommended-plan-price {
-  min-width: 90px;
-  display: grid;
-  justify-items: end;
-  gap: 1px;
-  color: var(--mds-label-2);
-}
-
-.mds-recommended-plan-price small,
-.mds-recommended-plan-price span {
-  font: var(--mds-type-footnote);
-  font-weight: var(--mds-weight-semibold);
-}
-
-.mds-recommended-plan-price b {
-  color: var(--mds-label);
-  font: var(--mds-type-title-1);
-  letter-spacing: var(--mds-tracking-display);
-  font-variant-numeric: tabular-nums;
-}
-
 /* Catalog-grounded destination and duration summary. */
-.mds-decision-route {
-  display: grid;
-  grid-template-columns: auto minmax(100px, 1fr) auto auto;
-  align-items: center;
-  gap: 14px;
-  margin: 0 24px;
-  padding: 2px 0 12px;
-  border-bottom: 1px solid var(--mds-separator);
-}
-
-.mds-decision-route > span:first-child,
-.mds-decision-route > span:nth-child(3) {
-  display: grid;
-  gap: 2px;
-}
-
-.mds-decision-route > span:nth-child(3) {
-  text-align: right;
-}
-
-.mds-decision-route b {
-  overflow-wrap: break-word;
-  color: var(--mds-label);
-  font: var(--mds-type-title-1);
-  line-height: 1;
-  letter-spacing: var(--mds-tracking-display);
-}
-
-.mds-decision-route small {
-  color: var(--mds-label-3);
-  font: var(--mds-type-footnote);
-}
-
-.mds-decision-route em {
-  padding-left: 14px;
-  border-left: 1px solid var(--mds-separator);
-  color: var(--mds-label-2);
-  font: var(--mds-type-headline);
-  font-weight: var(--mds-weight-bold);
-  font-style: normal;
-}
-
-.mds-decision-route-line {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(12px, 1fr) auto minmax(12px, 1fr);
-  align-items: center;
-  gap: 6px;
-  color: var(--mds-label-3);
-}
-
-.mds-decision-route-line i {
-  height: 1px;
-  background: var(--mds-separator);
-}
-
-.mds-decision-route-line i:last-child {
-  background: var(--mds-label-3);
-}
 
 /* Pill chips, like the reference's "$0 change fee / seats held" row. */
-.mds-recommended-plan-signals {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 14px 24px 6px;
-}
-
-.mds-recommended-plan-signals > span {
-  min-width: 0;
-  min-height: 31px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 13px 5px 11px;
-  border: 0;
-  border-radius: var(--mds-radius-full);
-  color: var(--mds-label-2);
-  background: var(--mds-surface-2);
-  font: var(--mds-type-footnote);
-  font-weight: var(--mds-weight-semibold);
-}
-
-.mds-recommended-plan-signals > span svg {
-  flex: 0 0 auto;
-  color: var(--mds-label-3);
-}
-
-.mds-recommended-plan-signals > span.is-verified {
-  color: var(--mds-label);
-  background: var(--mds-green-fill);
-}
-
-.mds-recommended-plan-signals > span.is-verified svg {
-  color: var(--mds-green);
-}
-
-.mds-recommended-plan-empty {
-  min-height: 130px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 20px;
-  color: var(--mds-label-3);
-}
-
-.mds-recommended-plan-empty > svg {
-  flex: 0 0 auto;
-}
-
-.mds-recommended-plan-empty > span {
-  display: grid;
-  gap: 4px;
-}
-
-.mds-recommended-plan-empty strong {
-  color: var(--mds-label);
-  font: var(--mds-type-title-3);
-  font-weight: var(--mds-weight-bold);
-  letter-spacing: var(--mds-tracking-title);
-}
-
-.mds-recommended-plan-empty small {
-  max-width: 410px;
-  color: var(--mds-label-3);
-  font: var(--mds-type-footnote);
-}
-
-.mds-decision-preference-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 14px;
-  margin: 0 24px;
-  padding: 13px 0;
-  border-top: 1px solid var(--mds-separator);
-}
-
-.mds-decision-preference-row > small {
-  color: var(--mds-label-3);
-  font: var(--mds-type-footnote);
-  font-weight: var(--mds-weight-bold);
-}
-
-.mds-decision-preference-row > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.mds-decision-preference-row > div > span {
-  min-height: 29px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px 0 10px;
-  border: 0;
-  border-radius: var(--mds-radius-full);
-  color: var(--mds-label-2);
-  background: var(--mds-surface-2);
-  font: var(--mds-type-footnote);
-  font-weight: var(--mds-weight-bold);
-}
-
-.mds-decision-preference-row > div > span.is-pending {
-  color: var(--mds-label-2);
-  background: var(--mds-surface-2);
-}
-
-.mds-recovery-context-reasons {
-  display: grid;
-  gap: 10px;
-  margin: 0 24px;
-  padding: 12px 0 14px;
-  border-top: 1px solid var(--mds-separator);
-}
-
-.mds-recovery-context-reasons > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.mds-recovery-context-reasons > header span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--mds-label);
-  font: var(--mds-type-headline);
-  font-weight: var(--mds-weight-bold);
-}
-
-.mds-recovery-context-reasons > header svg {
-  color: var(--mds-label-3);
-}
-
-.mds-recovery-context-reasons > header em {
-  color: var(--mds-label-2);
-  font: var(--mds-type-footnote);
-  font-weight: var(--mds-weight-bold);
-  font-style: normal;
-}
-
-.mds-recovery-context-reasons ul {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mds-recovery-context-reasons li {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  gap: 7px;
-  padding: 9px 10px;
-  border: 0;
-  border-radius: var(--mds-radius-m);
-  background: var(--mds-surface-2);
-}
-
-.mds-recovery-context-reasons li > svg {
-  margin-top: 1px;
-  color: var(--mds-label-3);
-}
-
-.mds-recovery-context-reasons li span {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.mds-recovery-context-reasons li strong {
-  color: var(--mds-label);
-  font: var(--mds-type-footnote);
-}
-
-.mds-recovery-context-reasons li small {
-  color: var(--mds-label-2);
-  font: var(--mds-type-footnote);
-}
-
-.mds-decision-card-actions {
-  min-height: 66px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 24px 20px;
-}
-
-.mds-decision-card-actions button {
-  min-height: 46px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  padding: 0 18px;
-  border-radius: var(--mds-radius-l);
-  font: var(--mds-type-headline);
-  font-weight: var(--mds-weight-bold);
-}
-
-.mds-decision-card-actions .is-primary {
-  min-width: 188px;
-  border: 0;
-  color: var(--mds-on-action);
-  background: var(--mds-action);
-}
-
-.mds-decision-card-actions .is-secondary {
-  border: 0;
-  color: var(--mds-blue);
-  background: transparent;
-  font: var(--mds-type-headline);
-  font-weight: var(--mds-weight-bold);
-}
-
-.mds-decision-card-actions .is-secondary:hover:not(:disabled) {
-  border-color: var(--mds-blue);
-  background: var(--mds-blue-fill);
-}
-
-.mds-recovery-alternatives {
-  display: grid;
-  gap: 9px;
-}
-
-.mds-recovery-alternatives-head {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 2px;
-}
-
-.mds-recovery-alternatives-head > span {
-  display: grid;
-  gap: 2px;
-}
-
-.mds-recovery-alternatives-head b {
-  color: var(--mds-label);
-  font: var(--mds-type-title-3);
-  font-weight: var(--mds-weight-bold);
-  letter-spacing: var(--mds-tracking-title);
-}
-
-.mds-recovery-alternatives-head small,
-.mds-recovery-alternatives-head em {
-  color: var(--mds-label-2);
-  font: var(--mds-type-footnote);
-  font-style: normal;
-}
-
-.mds-recovery-alternative-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.mds-flight-option-card {
-  min-height: 390px;
-  display: grid;
-  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
-}
-
-.mds-flight-option-card > header {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 13px 14px 0;
-}
 
 /* Ranked badge reads as a pill. */
-.mds-flight-option-card > header > span {
-  min-height: 28px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--mds-radius-full);
-  color: var(--mds-label-2);
-  background: var(--mds-surface-2);
-  font: var(--mds-type-footnote);
-  font-weight: var(--mds-weight-bold);
-}
-
-.mds-flight-option-card > header > small {
-  color: var(--mds-label-3);
-  font: var(--mds-type-footnote);
-}
-
-.mds-flight-option-card-media {
-  position: relative;
-  min-height: 118px;
-  aspect-ratio: 16 / 7;
-  overflow: hidden;
-  border-top: 1px solid var(--mds-separator);
-  border-bottom: 1px solid var(--mds-separator);
-  background: var(--mds-surface-2);
-}
-
-.mds-flight-option-card-media .mds-trip-visual {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.mds-flight-option-card:hover .mds-flight-option-card-media .mds-trip-photo {
-  transform: scale(1.035);
-}
-
-.mds-flight-option-card-title {
-  min-width: 0;
-  display: grid;
-  gap: 3px;
-  padding: 14px 14px 9px;
-}
-
-.mds-flight-option-card-title strong {
-  display: -webkit-box;
-  min-height: 36px;
-  overflow: hidden;
-  color: var(--mds-label);
-  font: var(--mds-type-title-3);
-  font-weight: var(--mds-weight-bold);
-  letter-spacing: var(--mds-tracking-title);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.mds-flight-option-card-title span {
-  color: var(--mds-label-3);
-  font: var(--mds-type-footnote);
-}
-
-.mds-decision-route.is-compact {
-  grid-template-columns: auto minmax(24px, 1fr) auto;
-  gap: 6px;
-  margin: 0 14px;
-  padding: 2px 0 10px;
-}
-
-.mds-decision-route.is-compact b {
-  font: var(--mds-type-title-3);
-  font-weight: var(--mds-weight-bold);
-  line-height: 1;
-  letter-spacing: var(--mds-tracking-title);
-}
-
-.mds-decision-route.is-compact > span:nth-child(3) b {
-  white-space: nowrap;
-}
-
-.mds-decision-route.is-compact em {
-  grid-column: 1 / -1;
-  padding: 8px 0 0;
-  border-top: 1px solid var(--mds-separator);
-  border-left: 0;
-  font: var(--mds-type-footnote);
-  font-weight: var(--mds-weight-semibold);
-  color: var(--mds-label-2);
-  text-align: center;
-}
-
-.mds-flight-option-card dl {
-  display: grid;
-  grid-template-columns: 0.65fr 1.35fr;
-  margin: 0;
-  padding: 11px 14px;
-}
-
-.mds-flight-option-card dl > div {
-  min-width: 0;
-}
-
-.mds-flight-option-card dt,
-.mds-flight-option-card dd {
-  margin: 0;
-}
-
-.mds-flight-option-card dt {
-  color: var(--mds-label-3);
-  font: var(--mds-type-footnote);
-}
-
-.mds-flight-option-card dd {
-  margin-top: 4px;
-  overflow-wrap: break-word;
-  color: var(--mds-label);
-  font: var(--mds-type-footnote);
-  font-weight: var(--mds-weight-bold);
-  font-variant-numeric: tabular-nums;
-}
-
-.mds-flight-option-card-empty {
-  grid-row: 2 / 6;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 6px;
-  padding: 18px;
-  color: var(--mds-label-3);
-  text-align: center;
-}
-
-.mds-flight-option-card-empty strong {
-  color: var(--mds-label);
-  font: var(--mds-type-body);
-  font-weight: var(--mds-weight-bold);
-}
-
-.mds-flight-option-card-empty span {
-  color: var(--mds-label-3);
-  font: var(--mds-type-footnote);
-}
-
-.mds-flight-option-card > footer {
-  min-height: 54px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 40px;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px 12px;
-  border-top: 1px solid var(--mds-separator);
-}
-
-.mds-flight-option-card > footer.is-choosable {
-  grid-template-columns: minmax(0, 1fr) 40px 40px;
-}
-
-.mds-flight-option-card > footer button {
-  min-height: 40px;
-  border-radius: var(--mds-radius-m);
-  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
-}
-
-.mds-flight-option-card > footer .is-primary {
-  border: 1px solid var(--mds-control-line);
-  color: var(--mds-label);
-  background: var(--mds-surface);
-  font: var(--mds-type-headline);
-  font-weight: var(--mds-weight-bold);
-}
-
-.mds-flight-option-card > footer .is-primary:hover:not(:disabled) {
-  border-color: var(--mds-blue);
-  background: var(--mds-blue-fill);
-}
-
-.mds-flight-option-card > footer .is-icon {
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--mds-control-line);
-  color: var(--mds-label-2);
-  background: transparent;
-}
 
 .mds-concierge-assistance-card,
 .mds-agent-proof-card {
@@ -2946,90 +1772,9 @@
   background: var(--mds-blue-fill);
 }
 
-@media (min-width: 1101px) {
-  .mds-recovery-decision-system {
-    grid-template-columns: minmax(0, 1.75fr) minmax(350px, 0.72fr);
-    align-items: start;
-  }
-
-  .mds-recovery-decision-support {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* The command layout otherwise leaves the alternatives grid squeezed into
-     the primary column's 1.75fr share, which breaks words mid-word between
-     1280 and 1440px. Give the alternatives their own full-width row instead,
-     matching the journey and audience layouts. The audience-layout exclusion
-     is required: below a 1100px container the projector preset keeps a
-     one-column grid, and these areas would otherwise collapse it. */
-  .mds-root:not([data-audience-layout='true']) .mds-recovery-workspace.is-layout-command
-    .mds-recovery-decision-system {
-    grid-template-areas: "plan support" "alternatives alternatives";
-  }
-  .mds-root:not([data-audience-layout='true']) .mds-recovery-workspace.is-layout-command
-    .mds-recovery-decision-primary { display: contents; }
-  .mds-root:not([data-audience-layout='true']) .mds-recovery-workspace.is-layout-command
-    .mds-recommended-plan-card { grid-area: plan; }
-  .mds-root:not([data-audience-layout='true']) .mds-recovery-workspace.is-layout-command
-    .mds-recovery-decision-support { grid-area: support; }
-  .mds-root:not([data-audience-layout='true']) .mds-recovery-workspace.is-layout-command
-    .mds-recovery-alternatives { grid-area: alternatives; }
-
-  .mds-recovery-workspace.is-layout-focus .mds-recovery-decision-system {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .mds-recovery-workspace.is-layout-focus .mds-recovery-decision-support {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .mds-recovery-workspace.is-layout-focus
-    :is(
-      .mds-concierge-assistance-card,
-      .mds-agent-proof-card,
-      .mds-saved-plan-card
-    ) {
-    min-height: 232px;
-  }
-
-  .mds-recovery-workspace.is-layout-journey .mds-recovery-decision-system {
-    grid-template-columns: minmax(0, 1.55fr) minmax(340px, 0.65fr);
-    grid-template-areas:
-      "plan concierge"
-      "alternatives alternatives"
-      "proof snapshot";
-    align-items: stretch;
-  }
-
-  .mds-recovery-workspace.is-layout-journey
-    :is(.mds-recovery-decision-primary, .mds-recovery-decision-support) {
-    display: contents;
-  }
-
-  .mds-recovery-workspace.is-layout-journey .mds-recommended-plan-card {
-    grid-area: plan;
-  }
-
-  .mds-recovery-workspace.is-layout-journey .mds-recovery-alternatives {
-    grid-area: alternatives;
-  }
-
-  .mds-recovery-workspace.is-layout-journey .mds-concierge-assistance-card {
-    grid-area: concierge;
-  }
-
-  .mds-recovery-workspace.is-layout-journey .mds-agent-proof-card {
-    grid-area: proof;
-  }
-}
-
 @media (max-width: 1100px) {
   .mds-recovery-launch-system {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .mds-recovery-decision-support {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -3081,14 +1826,6 @@
   .mds-recovery-launch-steps {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .mds-recovery-alternative-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .mds-recovery-decision-support {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 760px) {
@@ -3138,59 +1875,6 @@
   }
 
   .mds-recovery-launch-actions button {
-    min-width: 0;
-  }
-
-  .mds-recommended-plan-title {
-    grid-template-columns: minmax(0, 1fr);
-    padding-inline: 17px;
-  }
-
-  .mds-recommended-plan-price {
-    justify-items: start;
-  }
-
-  .mds-decision-route {
-    grid-template-columns: auto minmax(40px, 1fr) auto;
-  }
-
-  .mds-recommended-plan-card > .mds-decision-route,
-  .mds-decision-preference-row {
-    margin-inline: 17px;
-  }
-
-  .mds-recommended-plan-signals {
-    padding-inline: 17px;
-  }
-
-  .mds-decision-card-actions {
-    padding-inline: 17px;
-  }
-
-  .mds-decision-route > em {
-    grid-column: 1 / -1;
-    padding: 9px 0 0;
-    border-top: 1px solid var(--mds-separator);
-    border-left: 0;
-    text-align: center;
-  }
-
-  .mds-recommended-plan-signals,
-  .mds-recovery-alternative-grid,
-  .mds-recovery-decision-support {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .mds-decision-preference-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .mds-decision-card-actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .mds-decision-card-actions .is-primary {
     min-width: 0;
   }
 }

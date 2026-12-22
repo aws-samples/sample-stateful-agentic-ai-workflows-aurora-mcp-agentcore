@@ -1,0 +1,32 @@
+.mc-account { position: relative; flex: none; }
+.mc-account > summary {
+  display: flex; align-items: center; gap: 9px; min-height: 44px; list-style: none; cursor: pointer;
+  color: var(--mds-label); font: var(--mds-type-body); border-radius: var(--mds-radius-full);
+}
+.mc-account > summary::-webkit-details-marker { display: none; }
+.mc-account > summary:focus-visible, .mc-account-panel button:focus-visible {
+  outline: 2px solid var(--mds-tint); outline-offset: 2px;
+}
+.mc-account[open] > summary > svg { transform: rotate(180deg); }
+.mc-account-avatar { width: 36px; height: 36px; overflow: hidden; border-radius: 50%; }
+.mc-account-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
+.mc-account-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-account-panel {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; display: grid; width: 248px;
+  padding: 8px; border-radius: var(--mds-radius-l); background: var(--mds-surface);
+  box-shadow: var(--mds-shadow-float);
+}
+.mds-root .mc-account-panel button {
+  display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border: 0;
+  border-radius: var(--mds-radius-m); background: none; color: var(--mds-label);
+  font: var(--mds-type-body); text-align: left; cursor: pointer;
+}
+.mds-root .mc-account-panel button:hover { background: var(--mds-surface-2); }
+.mc-account-panel button > svg { color: var(--mds-label-2); }
+.mc-account-panel button > b { margin-left: auto; font: var(--mds-type-footnote); color: var(--mds-label-2); }
+.mds-root .mc-account-panel .mc-account-signout {
+  margin-top: 8px; border-top: 1px solid var(--mds-separator); border-radius: 0 0 var(--mds-radius-m) var(--mds-radius-m);
+}
+/* A shared stage never offers to end the presenter's session. */
+.mds-root[data-fullscreen='true'] .mc-account-signout { display: none; }
+@media (max-width: 1360px) { .mc-account-name { display: none; } }

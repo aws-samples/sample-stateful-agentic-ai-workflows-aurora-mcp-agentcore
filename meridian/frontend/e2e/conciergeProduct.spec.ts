@@ -24,9 +24,13 @@ test('Concierge leads with remembered context and offers a reviewable recovery w
         budget_ceiling_per_traveler_cents: 320000 }
       : path.includes('/journeys') ? { journeys: [] } : { products: [] } });
   });
+  const openBrief = async () => {
+    await page.locator('.mc-account > summary').click();
+    await page.getByRole('button', { name: 'Open your travel brief', exact: true }).click();
+  };
   await page.goto('/showcase?view=ladder');
   await expect(page.getByRole('button', { name: /^Phase 1,/ })).toHaveAttribute('aria-current', 'step');
-  await page.getByRole('button', { name: 'Open your travel brief', exact: true }).click();
+  await openBrief();
   await expect(page.getByRole('heading', { name: 'Your concierge', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Phase 1,/ })).toHaveCount(0);
   const brief = page.getByRole('region', { name: 'Travel brief details', exact: true });
@@ -35,8 +39,8 @@ test('Concierge leads with remembered context and offers a reviewable recovery w
   await expect(brief.getByText('Quiet boutique hotels', { exact: true })).toBeVisible();
   await expect(brief.getByText('No shellfish', { exact: true })).toBeVisible();
   expect(requests).toHaveLength(0);
-  await page.getByText('Your travel context', { exact: true }).click();
-  await page.getByRole('button', { name: 'Open your travel brief', exact: true }).click();
+  await page.getByText('What I know about you', { exact: true }).click();
+  await openBrief();
   await expect(brief).toBeVisible();
   await expect(brief.getByRole('button', { name: 'Edit preferences', exact: true })).toBeVisible();
   await brief.getByRole('button', { name: 'Edit preferences', exact: true }).click();
@@ -53,7 +57,7 @@ test('Concierge leads with remembered context and offers a reviewable recovery w
   expect(closeAlignment.x).toBeLessThan(1);
   expect(closeAlignment.y).toBeLessThan(1);
   await preferences.getByRole('button', { name: 'Close memory drawer' }).click();
-  await page.getByText('Your travel context', { exact: true }).click();
+  await page.getByText('What I know about you', { exact: true }).click();
   const input = page.getByRole('textbox', { name: 'Ask Meridian anything' });
   await input.fill('Plan Tokyo'); await input.press('Enter');
   await expect(page.getByText('Your saved boutique preference shapes these Tokyo options.', { exact: true })).toBeVisible();
@@ -76,19 +80,34 @@ test('Concierge leads with remembered context and offers a reviewable recovery w
   expect(new URL(page.url()).searchParams.get('thread')).toBe(thread);
   expect(requests).toHaveLength(3);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Open your travel brief', exact: true }).click();
+  await openBrief();
   await expect(brief.getByRole('heading', { name: 'Your travel brief', exact: true })).toBeInViewport();
   await expect(brief.getByText('Quiet boutique hotels', { exact: true })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(requests).toHaveLength(3);
 });
 
-test('a traveler with no photo gets round initials in the travel context', async ({ page }) => {
+test('a traveler with no photo gets round initials in the header', async ({ page }) => {
   await page.route(url => url.pathname.startsWith('/api/'), route => route.fulfill({ json: { products: [] } }));
-  await page.setViewportSize({ width: 1440, height: 950 });
   await page.goto('/showcase?view=concierge');
-  const initials = page.locator('.mc-studio-person .mds-traveler-initials');
-  await expect(initials).toBeVisible();
-  const box = await initials.boundingBox();
-  expect(box?.width).toBe(box?.height);
+  const box = await page.locator('.mc-account-avatar .mds-traveler-initials').boundingBox();
+  expect(box?.width).toBe(36);
+  expect(box?.height).toBe(36);
+});
+
+test('on a phone the reply comes before the trips and is on screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route(url => url.pathname.startsWith('/api/'), route => {
+    const response = { message: 'Tokyo suits a slow week.', conversation_id: 'phone', products: [], activities: [] };
+    return route.fulfill(new URL(route.request().url()).pathname.endsWith('/chat/stream')
+      ? { contentType: 'text/event-stream', body: `data: ${JSON.stringify({ type: 'complete', response })}\n\n` }
+      : { json: { products: [] } });
+  });
+  await page.goto('/showcase?view=concierge');
+  const input = page.getByRole('textbox', { name: 'Ask Meridian anything' });
+  await input.fill('A slow week in Tokyo'); await input.press('Enter');
+  const reply = page.getByText('Tokyo suits a slow week.', { exact: true });
+  await expect(reply).toBeInViewport();
+  const top = (box: { y: number } | null) => box!.y;
+  expect(top(await reply.boundingBox())).toBeLessThan(top(await page.locator('.mc-workspace').boundingBox()));
 });

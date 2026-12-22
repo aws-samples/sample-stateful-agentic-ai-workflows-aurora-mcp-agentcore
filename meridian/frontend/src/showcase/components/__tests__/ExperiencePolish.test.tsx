@@ -272,41 +272,16 @@ describe('Experience presentation polish', () => {
     expect(rungs[4].classList.contains('is-active')).toBe(false);
   });
 
-  it('opens with the sidebar collapsed into an accessible icon rail', () => {
-    const state = makeState({
-      backendStatus: 'online',
-    });
-    const { container } = render(
-      <DesktopMeridianApp
-        state={state}
-        theme="dark"
-        onToggleTheme={vi.fn()}
-      />,
-    );
-    const app = container.querySelector('.mds-desktop-app');
-
-    // The rail starts closed so the transcript and result cards get the width.
-    expect(app).toHaveClass('is-sidebar-collapsed');
-    expect(
-      screen.getByRole('button', { name: 'Expand navigation sidebar' }),
-    ).toBeInTheDocument();
-    // Collapsed is an icon rail, not a hidden nav - the items stay reachable.
-    expect(screen.getByRole('button', { name: 'Trips' })).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole('button', { name: /^Phase 5, Workflow/ }),
-    );
-    expect(app).toHaveClass('is-sidebar-collapsed');
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Expand navigation sidebar' }),
-    );
-    expect(app).not.toHaveClass('is-sidebar-collapsed');
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Collapse navigation sidebar' }),
-    );
-    expect(app).toHaveClass('is-sidebar-collapsed');
+  it('keeps the traveler and their places in the header menu of every view', () => {
+    render(<DesktopMeridianApp state={makeState({ backendStatus: 'online' })} theme="dark" onToggleTheme={vi.fn()} />);
+    const surfaces = screen.getByRole('list', { name: 'Meridian surfaces' });
+    for (const surface of ['Concierge', 'Capability ladder', 'Recovery desk', 'System evidence', 'Solution briefing']) {
+      fireEvent.click(within(surfaces).getByRole('button', { name: new RegExp(`^${surface}`) }));
+      const menu = screen.getByRole('group', { name: 'Account', hidden: true });
+      for (const label of ['Trips', 'Discover', 'Preferences', 'Messages']) {
+        expect(within(menu).getByRole('button', { name: new RegExp(`^${label}`), hidden: true })).toBeInTheDocument();
+      }
+    }
   });
 
   it('keeps the live-service status visible and contextual when offline', () => {
@@ -1182,16 +1157,14 @@ describe('Experience presentation polish', () => {
     expect(screen.getByRole('button', { name: 'Review this plan' })).toBeInTheDocument();
     expect(screen.getAllByText('Tokyo Executive Stopover').length).toBeGreaterThan(0);
     expect(screen.getByText(/JAL Premium, Tokyo/i)).toBeInTheDocument();
-    expect(screen.getAllByText('$1,949').length).toBeGreaterThan(0);
+    expect(screen.getByText('$1,949')).toBeInTheDocument();
+    expect(screen.getAllByText('$3,898').length).toBeGreaterThan(0);
     expect(screen.getByText('5 places across 2 stays')).toBeInTheDocument();
     expect(
-      screen.getByText('Package inventory only. Flights not checked.'),
+      screen.getByText('Package inventory only. Flights not checked. No payment is taken.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('NH110')).not.toBeInTheDocument();
     expect(screen.getByText('Top-option inventory verified')).toBeInTheDocument();
-    expect(
-      screen.getByText('Flight and policy review remain traveler decisions'),
-    ).toBeInTheDocument();
     expect(
       screen.getByRole('textbox', { name: 'Ask Meridian anything' }),
     ).toBeEnabled();
@@ -1298,15 +1271,15 @@ describe('Experience presentation polish', () => {
     expect(screen.queryByText(/benefits checked/)).not.toBeInTheDocument();
     expect(
       within(screen.getByRole('article', { name: 'Recovery option 2' }))
-        .getByText('6 places across 2 stays'),
+        .getByText(/6 places across 2 stays/),
     ).toBeInTheDocument();
     expect(
       within(screen.getByRole('article', { name: 'Recovery option 3' }))
-        .getByText('6 places across 2 stays'),
+        .getByText(/6 places across 2 stays/),
     ).toBeInTheDocument();
     expect(
       within(screen.getByRole('article', { name: 'Recovery option 4' }))
-        .getByText('Live duration inventory pending'),
+        .getByText(/Places not checked yet/),
     ).toBeInTheDocument();
     [
       ['Recovery option 2', '/travel/catalog/TKY-001.jpg'],
@@ -1314,10 +1287,7 @@ describe('Experience presentation polish', () => {
       ['Recovery option 4', '/travel/catalog/TKY-002.jpg'],
     ].forEach(([label, src]) => {
       const card = screen.getByRole('article', { name: label });
-      expect(
-        card.querySelector('.mds-flight-option-card-media'),
-      ).toBeInTheDocument();
-      expect(card.querySelector('.mds-flight-option-card-media img'))
+      expect(card.querySelector('.mc-option-photo img'))
         .toHaveAttribute('src', src);
     });
   });
@@ -1684,25 +1654,41 @@ describe('Recovery package choice', () => {
     ...overrides,
   });
 
-  it('offers to hold either shortlisted alternative while the recovery waits for review', () => {
+  const choice = (rank: number) => within(screen.getByRole('article', { name: `Recovery option ${rank}` }));
+  const summary = () => within(screen.getByRole('article', { name: 'Recommended recovery plan' }));
+
+  it('holds the shortlisted trip the traveler picked, from the one action', () => {
     const state = waiting();
     render(<RecoveryWorkspace state={state} />);
-    const third = screen.getByRole('article', { name: 'Recovery option 3' });
-    fireEvent.click(within(third).getByRole('button', { name: 'Hold this option' }));
+    fireEvent.click(choice(3).getByRole('radio'));
+    expect(state.submitPrompt).not.toHaveBeenCalled();
+    expect(summary().getByText('Ranked option 3')).toBeVisible();
+    expect(summary().getByText('$4,400')).toBeVisible();
+    fireEvent.click(summary().getByRole('button', { name: 'Resume and request hold' }));
     expect(state.submitPrompt).toHaveBeenCalledExactlyOnceWith(
       'Resume workflow from the saved step', 5, { selectedPackageId: 'CTY-002' },
     );
-    expect(
-      within(screen.getByRole('article', { name: 'Recovery option 2' }))
-        .getByRole('button', { name: 'Hold this option' }),
-    ).toBeEnabled();
-    expect(
-      within(screen.getByRole('article', { name: 'Recovery option 4' }))
-        .queryByRole('button', { name: 'Hold this option' }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(third).getByRole('button', { name: 'View option 3' }),
-    ).toBeInTheDocument();
+    expect(choice(2).getByRole('radio')).toBeEnabled();
+    expect(choice(4).queryByRole('radio')).not.toBeInTheDocument();
+    expect(choice(3).getByRole('button', { name: 'View option 3' })).toBeInTheDocument();
+  });
+
+  it('keeps the pick after an error replaces the desk, and drops it for another recovery', () => {
+    const { rerender } = render(<RecoveryWorkspace state={waiting()} />);
+    fireEvent.click(choice(3).getByRole('radio'));
+    rerender(<RecoveryWorkspace state={waiting({ error: 'The recovery was refused.' })} />);
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    rerender(<RecoveryWorkspace state={waiting()} />);
+    expect(choice(3).getByRole('radio')).toBeChecked();
+    rerender(<RecoveryWorkspace state={waiting({ conversationId: 'phase5-other' })} />);
+    expect(choice(1).getByRole('radio')).toBeChecked();
+  });
+
+  it('can still resume a saved recovery that returned no trips', () => {
+    const state = waiting({ recommendations: [] });
+    render(<RecoveryWorkspace state={state} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Resume and request hold' }));
+    expect(state.submitPrompt).toHaveBeenCalledExactlyOnceWith('Resume workflow from the saved step', 5);
   });
 
   it('resumes the top-ranked plan without naming a package', () => {
@@ -1722,7 +1708,7 @@ describe('Recovery package choice', () => {
     render(<RecoveryWorkspace state={state} />);
     const plan = screen.getByRole('article', { name: 'Recommended recovery plan' });
     expect(within(plan).getByText('Your chosen trip plan')).toBeVisible();
-    expect(within(plan).getByText(`Ranked option ${rank}`, { selector: 'em' })).toBeVisible();
+    expect(within(plan).getByText(`Ranked option ${rank}`)).toBeVisible();
     fireEvent.click(within(plan).getByRole('button', { name: 'Review this plan' }));
     expect(state.openTripDetails).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ product_id: id }),
@@ -1730,7 +1716,7 @@ describe('Recovery package choice', () => {
     others.forEach((label) =>
       expect(screen.getByRole('article', { name: label })).toBeInTheDocument(),
     );
-    expect(screen.queryByRole('article', { name: `Recovery option ${rank}` })).not.toBeInTheDocument();
+    expect(choice(rank).getByText(`Ranked option ${rank}`)).toBeVisible();
   });
 
   it('names the chosen package in the briefing outcome, not the top-ranked one', () => {
@@ -1769,10 +1755,7 @@ describe('Recovery package choice', () => {
 
   it('offers no choice once the recovery has continued', () => {
     render(<RecoveryWorkspace state={waiting({ workflowStatus: 'resumed' })} />);
-    expect(screen.queryByRole('button', { name: 'Hold this option' })).not.toBeInTheDocument();
-    expect(
-      within(screen.getByRole('article', { name: 'Recovery option 2' }))
-        .getByRole('button', { name: 'View option' }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(choice(2).getByRole('button', { name: 'View option 2' })).toBeInTheDocument();
   });
 });

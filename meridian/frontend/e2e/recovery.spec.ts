@@ -50,11 +50,11 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('recovery alternative cards keep the route on one line at 1440', async ({ page }) => {
+test('recovery options never break a word at 1440', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/showcase?view=recovery');
   await page.getByRole('button', { name: 'Start recovery' }).click();
-  const routeLabels = page.locator('.mds-flight-option-card .mds-decision-route b');
+  const routeLabels = page.locator('.mc-option-price b');
   await expect(routeLabels.first()).toBeVisible();
   expect(await routeLabels.count()).toBeGreaterThan(0);
   for (const label of await routeLabels.all()) {
@@ -89,7 +89,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
       .filter({ hasText: 'Review and confirm' });
     await expect(snapshot).toHaveClass(/is-visited/);
     await expect(snapshot.locator('.mds-step-source')).toHaveText('Aurora Data API, 458 ms');
-    await expect(page.locator('.mds-decision-status')).toHaveText('Shortlist saved');
+    await expect(page.locator('.mc-summary .mds-decision-status')).toHaveText('Shortlist saved');
     await expect(page.locator('.mds-aurora-glow')).toHaveCount(motion === 'reduce' ? 0 : 1);
     if (motion === 'no-preference') {
       // It mounts at its starting keyframe and animates out, not at its end state.
@@ -124,17 +124,18 @@ for (const width of [1440, 390]) {
     await page.goto('/showcase?view=recovery');
     await page.getByRole('button', { name: 'Start recovery' }).click();
     const third = page.getByRole('article', { name: 'Recovery option 3' });
-    const hold = third.getByRole('button', { name: 'Hold this option' });
-    await expect(hold).toBeVisible();
-    await expect(page.getByRole('article', { name: 'Recovery option 4' })
-      .getByRole('button', { name: 'Hold this option' })).toHaveCount(0);
-    for (const button of await third.locator('footer button').all()) {
+    await expect(third.getByRole('radio')).toBeVisible();
+    await expect(page.getByRole('article', { name: 'Recovery option 4' }).getByRole('radio')).toHaveCount(0);
+    for (const button of await third.locator('.mc-option-actions button').all()) {
       const fits = await button.evaluate(el => el.scrollWidth <= el.clientWidth + 1
-        && el.getBoundingClientRect().right <= el.closest('footer')!.getBoundingClientRect().right + 1);
+        && el.getBoundingClientRect().right <= el.closest('.mc-option')!.getBoundingClientRect().right + 1);
       expect(fits, `${await button.getAttribute('aria-label') ?? await button.textContent()} overflows`)
         .toBe(true);
     }
-    await hold.click();
+    await third.getByText('Yellowstone Wildlife Safari').click();
+    await expect(third.getByRole('radio')).toBeChecked();
+    expect(sent).toHaveLength(1);
+    await page.getByRole('button', { name: 'Resume and request hold' }).click();
     await expect.poll(() => sent.length).toBe(2);
     expect(sent[1]).toMatchObject({
       phase: 5, resume: true, selected_package_id: 'FAM-002',
@@ -142,7 +143,7 @@ for (const width of [1440, 390]) {
     });
     const plan = page.getByRole('article', { name: 'Recommended recovery plan' });
     await expect(plan.getByText('Your chosen trip plan')).toBeVisible();
-    await expect(plan.locator('.mds-recommended-plan-title strong'))
+    await expect(plan.locator('.mc-summary-name'))
       .toHaveText('Yellowstone Wildlife Safari');
     await expect(page.getByRole('article', { name: 'Recovery option 1' })).toBeVisible();
     await plan.getByRole('button', { name: 'Review this plan' }).click();

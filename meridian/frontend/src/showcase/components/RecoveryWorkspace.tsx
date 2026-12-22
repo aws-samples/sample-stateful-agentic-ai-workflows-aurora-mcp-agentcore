@@ -3,7 +3,7 @@ import {
   ArrowRight,
   ChevronDown,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ChatComposer } from './ChatComposer';
 import type { AdoptableHold, MeridianShowcaseState } from '../hooks/useMeridianShowcase';
 import { SHOWCASE_FINALE_PROMPT, type ShowcaseTraceSpan } from '../lib/showcaseAdapters';
@@ -25,21 +25,19 @@ import { RecoveryChecks } from './RecoveryChecks';
 import { RecoveryBoardingPass } from './RecoveryBoardingPass';
 import { HoldReceipt } from './HoldReceipt';
 import { isObserved, type JourneyDocument } from '../journey/types';
-import {
-  AgentProofCard,
-  ConciergeAssistanceCard,
-  PackageOptionCard,
-  RecoveryLaunchCard,
-  RecommendedRecoveryPlanCard,
-} from './RecoveryDecisionCards';
+import { AgentProofCard, ConciergeAssistanceCard, RecoveryLaunchCard } from './RecoveryDecisionCards';
+import { RecoveryOptions } from './RecoveryOptions';
+import { RecoveryRelayStrip } from './RecoveryRelayStrip';
+import { RecoverySummary } from './RecoverySummary';
+import { deriveRecoveryRelay, type RecoveryRelay } from '../lib/recoveryRelay';
+import { useEvidenceClock } from '../journey/evidence';
 import { firstNameOf } from '../lib/travelerIdentity';
 
 const STAY_PROMPT =
   'Find a well-rated hotel near Haneda for tonight with lounge access and an easy airport transfer.';
+const RESUME_PROMPT = 'Resume workflow from the saved step';
 const PROTECTION_PROMPT =
   'Review my trip protection and change-fee options before rebooking the canceled Tokyo flight.';
-
-type RecoveryLayout = 'command' | 'focus' | 'journey';
 
 /** The spans the recovery steps read, for one recovery thread.
  *
@@ -65,83 +63,11 @@ function useRecoveryStepSpans(
   return merged;
 }
 
-const RECOVERY_LAYOUTS: {
-  id: RecoveryLayout;
-  label: string;
-  description: string;
-}[] = [
-  {
-    id: 'command',
-    label: 'Command',
-    description: 'Dominant decision with a compact operational rail',
-  },
-  {
-    id: 'focus',
-    label: 'Focus',
-    description: 'Full-width decision, comparison, then proof',
-  },
-  {
-    id: 'journey',
-    label: 'Journey',
-    description: 'Plan and concierge first, alternatives and evidence next',
-  },
-];
-
-function initialRecoveryLayout(): RecoveryLayout {
-  if (typeof window === 'undefined') return 'command';
-  const layout = new URLSearchParams(window.location.search).get(
-    'recoveryLayout',
-  );
-  return RECOVERY_LAYOUTS.some((option) => option.id === layout)
-    ? (layout as RecoveryLayout)
-    : 'command';
-}
-
-/** The recovery layout, kept in the URL while the layout study is open. */
-function useRecoveryLayout() {
-  const [recoveryLayout, setRecoveryLayout] = useState<RecoveryLayout>(
-    initialRecoveryLayout,
-  );
-  const layoutReviewEnabled =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('recoveryReview') === '1';
-  const selectRecoveryLayout = (layout: RecoveryLayout) => {
-    setRecoveryLayout(layout);
-    if (typeof window === 'undefined') return;
-    const url = new URL(window.location.href);
-    url.searchParams.set('recoveryReview', '1');
-    url.searchParams.set('recoveryLayout', layout);
-    window.history.replaceState(null, '', url);
-  };
-  return { recoveryLayout, layoutReviewEnabled, selectRecoveryLayout };
-}
-
-/** Focus the title once for screen readers, and bring the console into view
- *  when a request starts. */
-function useRecoveryDeskFocus(isLoading: boolean, prefersReducedMotion: boolean) {
+/** Focus the title once for screen readers, without moving the page. */
+function useRecoveryDeskFocus() {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const consoleRef = useRef<HTMLDivElement>(null);
-  const previousLoadingRef = useRef(false);
-
   useEffect(() => { headingRef.current?.focus({ preventScroll: true }); }, []);
-
-  useEffect(() => {
-    const wasLoading = previousLoadingRef.current;
-    previousLoadingRef.current = isLoading;
-    if (!isLoading || wasLoading) return;
-
-    const frame = window.requestAnimationFrame(() => {
-      if (typeof consoleRef.current?.scrollIntoView === 'function') {
-        consoleRef.current.scrollIntoView({
-          behavior: prefersReducedMotion ? 'auto' : 'smooth',
-          block: 'start',
-        });
-      }
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [isLoading, prefersReducedMotion]);
-
-  return { headingRef, consoleRef };
+  return headingRef;
 }
 
 /** The desk shows only Phase 5's recovery; any other phase leaves it empty. */
@@ -210,7 +136,7 @@ function RecoveryContext({ stage, state }: {
 }) {
   return (
     <>
-      {(stage === 'saved' || stage === 'action') && (
+      {stage === 'action' && (
         <p className="mc-recovery-action-note">
           Recovery checks package availability and requests a 15-minute courtesy hold on the
           option you choose, or the leading one. No payment is taken; booking confirmation happens later in Concierge.
@@ -280,243 +206,16 @@ function RecoveryHoldHandoff({ state, journeyDocument, onOpenProof, onOpenConcie
   );
 }
 
-function RecoveryLayoutReview({ recoveryLayout, onSelect }: {
-  recoveryLayout: RecoveryLayout;
-  onSelect: (layout: RecoveryLayout) => void;
-}) {
-  const activeLayout =
-    RECOVERY_LAYOUTS.find((option) => option.id === recoveryLayout) ??
-    RECOVERY_LAYOUTS[0];
-  return (
-    <section
-      className="mds-recovery-layout-review"
-      aria-label="Recovery layout prototypes"
-    >
-      <span>
-        <strong>Layout study</strong>
-        <small>{activeLayout.description}</small>
-      </span>
-      <div role="group" aria-label="Choose a recovery layout">
-        {RECOVERY_LAYOUTS.map((layout) => (
-          <button
-            key={layout.id}
-            type="button"
-            className={recoveryLayout === layout.id ? 'is-active' : ''}
-            aria-pressed={recoveryLayout === layout.id}
-            onClick={() => onSelect(layout.id)}
-          >
-            {layout.label}
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function optionBadgeFor(state: MeridianShowcaseState) {
-  const pricedRecommendations = (state.recommendations ?? []).filter(
-    (product) => Number.isFinite(product.price),
-  );
-  const lowestPrice = pricedRecommendations.length
-    ? Math.min(...pricedRecommendations.map((product) => product.price))
-    : null;
-  return (product: Product | null, rank: number) => {
-    if (!product) return `Option ${rank}`;
-    if (lowestPrice !== null && product.price === lowestPrice) {
-      return 'Lowest package price';
-    }
-    if ((product.available_sizes?.length ?? 0) > 1) {
-      return 'Flexible duration';
-    }
-    return `Ranked option ${rank}`;
-  };
-}
-
-// The workflow offers the three top-ranked packages; it checks availability for the same
-// three and accepts a choice only among them.
-const REVIEW_SHORTLIST = 3;
-const ALTERNATIVE_SLOTS = 3;
-
-/** The package the recovery holds or will hold, and its place in the ranking. */
-function recoveryPlan(state: MeridianShowcaseState): { plan: Product | null; rank: number } {
+/** The package the recovery holds or will hold. */
+function recoveryPlan(state: MeridianShowcaseState): Product | null {
   const ranked = state.recommendations ?? [];
-  const plan = ranked.find((product) => product.product_id === state.workflowPlanPackageId)
+  return ranked.find((product) => product.product_id === state.workflowPlanPackageId)
     ?? ranked[0] ?? null;
-  return { plan, rank: plan ? ranked.indexOf(plan) + 1 : 1 };
 }
 
-function RecoveryAlternatives({ state, evidence, plan, onChoose }: {
-  state: MeridianShowcaseState;
-  evidence: RecoveryEvidence;
-  plan: Product | null;
-  onChoose?: (product: Product) => void;
-}) {
-  const ranked = state.recommendations ?? [];
-  const others = ranked.filter((product) => product !== plan);
-  const alternativeProducts = Array.from(
-    { length: ALTERNATIVE_SLOTS }, (_, index) => others[index] ?? null,
-  );
-  const rankOf = (product: Product | null, index: number) =>
-    product ? ranked.indexOf(product) + 1 : index + 2;
-  const optionBadge = optionBadgeFor(state);
-  return (
-    <div className="mds-recovery-alternatives">
-      <div className="mds-recovery-alternatives-head">
-        <span>
-          <b>Alternative options</b>
-          <small>Ranked from the same live recovery search</small>
-        </span>
-        <em>
-          {state.recommendations?.length
-            ? `${state.recommendations.length} total`
-            : 'Searching live options'}
-        </em>
-      </div>
-      <div className="mds-recovery-alternative-grid">
-        {alternativeProducts.map((product, index) => (
-          <PackageOptionCard
-            key={product?.product_id ?? `pending-${index}`}
-            product={product}
-            rank={rankOf(product, index)}
-            badge={optionBadge(product, rankOf(product, index))}
-            availabilityObserved={
-              evidence.availabilityObserved && rankOf(product, index) <= REVIEW_SHORTLIST
-            }
-            disabled={state.isLoading}
-            onView={() => {
-              if (product) state.openTripDetails(product);
-            }}
-            onCompare={() => {
-              if (product) state.compareTrip(product);
-            }}
-            onChoose={
-              onChoose && product && rankOf(product, index) <= REVIEW_SHORTLIST
-                ? () => onChoose(product)
-                : undefined
-            }
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** The decision, its alternatives and its support, once the workflow paused or finished. */
-function RecoveryDecisionDashboard({
-  state, stage, evidence, briefingRef, onStart, onOpenProof,
-}: {
-  state: MeridianShowcaseState;
-  stage: RecoveryStage;
-  evidence: RecoveryEvidence;
-  briefingRef: RefObject<HTMLElement>;
-  onStart: () => void;
-  onOpenProof: () => void;
-}) {
-  const prefersReducedMotion = usePrefersReducedMotion();
-  // The plan is what the recovery holds or will hold; the cards keep the ranking.
-  const { plan: planOption, rank: planRank } = recoveryPlan(state);
-  const hasConversation =
-    state.messages.length > 0 || state.isLoading || Boolean(state.error);
-  const resumeRecovery = (chosen?: Product) => {
-    state.setSelectedPhase(5);
-    if (chosen) {
-      void state.submitPrompt(
-        'Resume workflow from the saved step', 5, { selectedPackageId: chosen.product_id },
-      );
-    } else {
-      void state.submitPrompt('Resume workflow from the saved step', 5);
-    }
-  };
-  const waitingForReview = stage === 'saved' && state.workflowStatus === 'paused';
-  const reviewRecoveryPlan = () => {
-    const briefing = briefingRef.current;
-    if (!briefing) return;
-    const details = briefing.querySelector('details');
-    if (details) details.open = true;
-    briefing.scrollIntoView({
-      behavior: prefersReducedMotion ? 'auto' : 'smooth',
-      block: 'start',
-    });
-    briefing.querySelector<HTMLElement>('summary')?.focus();
-  };
-  const runPrimaryAction = () => {
-    if (stage === 'saved') {
-      resumeRecovery();
-    } else if (stage === 'ready') {
-      if (planOption) state.openTripDetails(planOption);
-    } else {
-      onStart();
-    }
-  };
-  const runWorkflowPrompt = (prompt: string) => {
-    state.setSelectedPhase(5);
-    void state.applyPhaseExample(prompt, true, 5);
-  };
-  const primaryActionLabel =
-    stage === 'ready'
-      ? 'Review this plan'
-      : stage === 'saved'
-        ? 'Resume and request hold'
-        : 'Start recovery';
-
-  return (
-    <section
-      className="mds-recovery-decision-system"
-      aria-label="Recovery decisions"
-    >
-      <div className="mds-recovery-decision-primary">
-        <RecommendedRecoveryPlanCard
-          product={planOption}
-          planRank={planRank}
-          stage={stage}
-          evidence={evidence}
-          memoryFacts={state.memoryFacts}
-          travelerProfile={state.travelerProfile}
-          primaryAction={{
-            label: primaryActionLabel,
-            onClick: runPrimaryAction,
-            disabled: state.isLoading,
-          }}
-          secondaryAction={{
-            label: planOption ? 'Why this option?' : 'How recovery works',
-            onClick: reviewRecoveryPlan,
-            disabled: !hasConversation,
-          }}
-        />
-
-        <RecoveryAlternatives
-          state={state}
-          evidence={evidence}
-          plan={planOption}
-          onChoose={waitingForReview ? resumeRecovery : undefined}
-        />
-      </div>
-
-      <div className="mds-recovery-decision-support">
-        <ConciergeAssistanceCard
-          stage={stage}
-          evidence={evidence}
-          product={planOption}
-          disabled={state.isLoading}
-          onHotel={() => runWorkflowPrompt(STAY_PROMPT)}
-          onProtection={() => runWorkflowPrompt(PROTECTION_PROMPT)}
-        />
-        <AgentProofCard
-          stage={stage}
-          evidence={evidence}
-          recommendationCount={state.recommendations?.length ?? 0}
-          traceCount={state.traceSpans?.length ?? 0}
-          onViewProof={onOpenProof}
-        />
-      </div>
-    </section>
-  );
-}
-
-/** The recovery's working area: the live console once a run starts, a
- *  reconciliation prompt when a response was lost, or the launch card. */
-function RecoveryConsole({
-  state, stage, evidence, steps, live, errorDetail, consoleRef, briefingRef,
+/** The recovery once it has options: the handoff and the choice, beside the one decision. */
+function RecoveryDecision({
+  state, stage, evidence, steps, live, relay, aside, handoff, briefingRef, chosenId, onChoose,
   onStart, onOpenProof,
 }: {
   state: MeridianShowcaseState;
@@ -524,33 +223,94 @@ function RecoveryConsole({
   evidence: RecoveryEvidence;
   steps: RecoveryStepView[];
   live: boolean;
-  errorDetail: string | null;
-  consoleRef: RefObject<HTMLDivElement>;
+  relay: RecoveryRelay | null;
+  aside?: ReactNode;
+  handoff: ReactNode;
   briefingRef: RefObject<HTMLElement>;
+  chosenId: string | null;
+  onChoose: (packageId: string) => void;
   onStart: () => void;
   onOpenProof: () => void;
 }) {
-  const showDecisionDashboard = stage === 'saved' || stage === 'ready';
-  // One console for running, saved and ready, so the step card stays
-  // mounted and each step's change reads as a change, not a new card.
-  if (stage === 'running' || showDecisionDashboard) {
-    return (
-      <div ref={consoleRef} className="mds-recovery-active-console">
-        <RecoveryLaunchCard
-          stage={stage}
-          steps={steps}
-          live={live}
-          compact
-          disabled
-          onStart={onStart}
-        />
-        {showDecisionDashboard && <RecoveryDecisionDashboard
-          state={state} stage={stage} evidence={evidence}
-          briefingRef={briefingRef} onStart={onStart} onOpenProof={onOpenProof}
-        />}
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const ranked = state.recommendations ?? [];
+  const planned = recoveryPlan(state);
+  // The traveler's pick leads until the run names the package it holds.
+  const plan = (stage !== 'ready' && ranked.find(product => product.product_id === chosenId)) || planned;
+  const waitingForReview = stage === 'saved' && state.workflowStatus === 'paused';
+  const resume = () => {
+    state.setSelectedPhase(5);
+    if (waitingForReview && plan && plan !== planned) {
+      void state.submitPrompt(RESUME_PROMPT, 5, { selectedPackageId: plan.product_id });
+    } else {
+      void state.submitPrompt(RESUME_PROMPT, 5);
+    }
+  };
+  const runWorkflowPrompt = (prompt: string) => {
+    state.setSelectedPhase(5);
+    void state.applyPhaseExample(prompt, true, 5);
+  };
+  const explain = () => {
+    const briefing = briefingRef.current;
+    if (!briefing) return;
+    const details = briefing.querySelector('details');
+    if (details) details.open = true;
+    briefing.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
+    briefing.querySelector<HTMLElement>('summary')?.focus();
+  };
+  const primary = () => {
+    if (stage === 'saved') resume();
+    else if (stage === 'ready') { if (plan) state.openTripDetails(plan); }
+    else onStart();
+  };
+  return (
+    <div className="mc-recovery-grid">
+      <div className="mc-recovery-main">
+        <RecoveryLaunchCard stage={stage} steps={steps} live={live} compact disabled onStart={onStart} />
+        {relay && <RecoveryRelayStrip relay={relay} />}
+        {handoff}
+        {ranked.length > 0 && <section aria-label="Recovery decisions">
+          <RecoveryOptions
+            products={ranked} selectedId={plan?.product_id ?? null} travelers={state.travelersCount || 1}
+            availabilityObserved={evidence.availabilityObserved} choosing={waitingForReview}
+            disabled={state.isLoading} onSelect={product => onChoose(product.product_id)}
+            onView={state.openTripDetails} onCompare={state.compareTrip}
+          />
+        </section>}
+        {stage !== 'running' && <div className="mc-recovery-support">
+          <ConciergeAssistanceCard
+            stage={stage} evidence={evidence} product={plan} disabled={state.isLoading}
+            onHotel={() => runWorkflowPrompt(STAY_PROMPT)}
+            onProtection={() => runWorkflowPrompt(PROTECTION_PROMPT)}
+          />
+          <AgentProofCard
+            stage={stage} evidence={evidence} recommendationCount={ranked.length}
+            traceCount={state.traceSpans?.length ?? 0} onViewProof={onOpenProof}
+          />
+        </div>}
       </div>
-    );
-  }
+      <aside className="mc-recovery-aside" aria-label="Your recovery">
+        {(ranked.length > 0 || stage !== 'running') && <RecoverySummary
+          product={plan} rank={plan ? ranked.indexOf(plan) + 1 : 1} stage={stage} evidence={evidence}
+          travelers={state.travelersCount || 1} perTravelerCents={state.budgetCeilingPerTravelerCents}
+          memoryFacts={state.memoryFacts} travelerProfile={state.travelerProfile}
+          onPrimary={primary} onWhy={explain}
+        />}
+        {aside}
+      </aside>
+    </div>
+  );
+}
+
+/** Before there are options: a reconciliation prompt when a response was lost, or the launch card. */
+function RecoveryLaunch({ state, stage, steps, errorDetail, onStart, onOpenProof }: {
+  state: MeridianShowcaseState;
+  stage: RecoveryStage;
+  steps: RecoveryStepView[];
+  errorDetail: string | null;
+  onStart: () => void;
+  onOpenProof: () => void;
+}) {
   if (state.error && state.conversationId) {
     return (
       <section className="mds-recovery-launch-system" role="status">
@@ -637,6 +397,7 @@ export function RecoveryWorkspace({
   showComposer = true,
   showHeading = true,
   journeyDocument,
+  aside,
 }: {
   state: MeridianShowcaseState;
   onOpenProof?: () => void;
@@ -645,15 +406,15 @@ export function RecoveryWorkspace({
   showComposer?: boolean;
   showHeading?: boolean;
   journeyDocument?: JourneyDocument | null;
+  /** The journey's saved progress, shown under the decision. */
+  aside?: ReactNode;
 }) {
-  const prefersReducedMotion = usePrefersReducedMotion();
   const state = recoveryDeskState(sourceState);
   const recoveryStage = deriveRecoveryStage(state);
   const recoveryEvidence = deriveRecoveryEvidence(state);
   const workflowErrorDetail = workflowErrorDetailOf(state.traceSpans);
   const briefingRef = useRef<HTMLElement>(null);
-  const { headingRef, consoleRef } = useRecoveryDeskFocus(state.isLoading, prefersReducedMotion);
-  const { recoveryLayout, layoutReviewEnabled, selectRecoveryLayout } = useRecoveryLayout();
+  const headingRef = useRecoveryDeskFocus();
   const isResumingFromSnapshot =
     recoveryStage === 'running' &&
     state.workflowStatus === 'paused' &&
@@ -664,6 +425,16 @@ export function RecoveryWorkspace({
     failed: Boolean(workflowErrorDetail),
   });
   const liveCues = useLiveCues(state.conversationId, state.isLoading);
+  // Kept here, not in the decision, so the pick is still there after an error replaces the desk.
+  const [choice, setChoice] = useState<{ thread: string | null; packageId: string | null }>(
+    { thread: null, packageId: null });
+  const now = useEvidenceClock(journeyDocument ?? null);
+  const active = recoveryStage !== 'action';
+  const relay = active ? deriveRecoveryRelay({
+    document: journeyDocument?.active_thread_id === state.conversationId ? journeyDocument ?? null : null,
+    stage: recoveryStage, stepSaved: recoveryEvidence.snapshotObserved || isResumingFromSnapshot,
+    resuming: isResumingFromSnapshot, now,
+  }) : null;
 
   const startRecovery = () => {
     state.setSelectedPhase(5);
@@ -676,41 +447,47 @@ export function RecoveryWorkspace({
   const launchFirst = recoveryStage === 'action' && !(state.error && state.conversationId);
   const recoveryContext = <RecoveryContext stage={recoveryStage} state={state} />;
 
+  const handoff = (
+    <RecoveryHoldHandoff
+      state={state} journeyDocument={journeyDocument}
+      onOpenProof={onOpenProof} onOpenConcierge={onOpenConcierge}
+    />
+  );
+
   return (
     <div
       className={`mds-recovery-workspace${
         recoveryStage === 'running' ? ' is-running' : ''
-      }${hasConversation ? ' has-conversation' : ''} is-layout-${recoveryLayout}`}
+      }${hasConversation ? ' has-conversation' : ''}`}
     >
       <RecoveryOverview
         stage={recoveryStage} error={state.error} showHeading={showHeading} headingRef={headingRef}
         firstName={firstNameOf(state.traveler)}
       />
 
-      {!launchFirst && recoveryContext}
+      {active ? (
+        <RecoveryDecision
+          state={state} stage={recoveryStage} evidence={recoveryEvidence} steps={recoverySteps}
+          live={liveCues} relay={relay} aside={aside} handoff={handoff} briefingRef={briefingRef}
+          chosenId={choice.thread === state.conversationId ? choice.packageId : null}
+          onChoose={packageId => setChoice({ thread: state.conversationId, packageId })}
+          onStart={startRecovery} onOpenProof={onOpenProof}
+        />
+      ) : <>
+        {!launchFirst && recoveryContext}
+        {handoff}
+        <RecoveryLaunch
+          state={state} stage={recoveryStage} steps={recoverySteps} errorDetail={workflowErrorDetail}
+          onStart={startRecovery} onOpenProof={onOpenProof}
+        />
+        {launchFirst && recoveryContext}
+        {journeyDocument && aside}
+      </>}
 
       {hasConversation && (
         <RecoveryChecks state={state} journeyDocument={journeyDocument} onOpenProof={onOpenProof} />
       )}
-
-      <RecoveryHoldHandoff
-        state={state} journeyDocument={journeyDocument}
-        onOpenProof={onOpenProof} onOpenConcierge={onOpenConcierge}
-      />
-
-      {layoutReviewEnabled && (
-        <RecoveryLayoutReview recoveryLayout={recoveryLayout} onSelect={selectRecoveryLayout} />
-      )}
-
-      <RecoveryConsole
-        state={state} stage={recoveryStage} evidence={recoveryEvidence}
-        steps={recoverySteps} live={liveCues}
-        errorDetail={workflowErrorDetail} consoleRef={consoleRef} briefingRef={briefingRef}
-        onStart={startRecovery} onOpenProof={onOpenProof}
-      />
-
-      {launchFirst && recoveryContext}
-
+      {active && recoveryContext}
       {hasConversation && <RecoveryBriefingSection state={state} briefingRef={briefingRef} />}
 
       {showComposer && recoveryStage === 'ready' && (

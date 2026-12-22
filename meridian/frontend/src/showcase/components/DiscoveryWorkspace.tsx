@@ -7,6 +7,8 @@ import type { MeridianShowcaseState } from '../hooks/useMeridianShowcase';
 import { tripVisualPhoto } from '../lib/tripVisualPhoto';
 import { derivePersonalization } from '../lib/discoveryPersonalization';
 import { firstNameOf } from '../lib/travelerIdentity';
+import { tripHeadline } from '../lib/tripHeadline';
+import { BudgetNote } from './BudgetBar';
 
 const NO_TRIPS: Product[] = [];
 
@@ -45,6 +47,7 @@ function TripCard({ product, state, featured = false }: {
   const saved = state.savedTripIds.has(product.product_id);
   const profile = state.travelerProfile ?? state.previewProfile;
   const facts = state.memoryFacts.length ? state.memoryFacts : state.previewFacts;
+  const party = Math.max(1, state.travelersCount);
   const match = derivePersonalization(product, profile, facts).find(pill => pill.tone !== 'context');
   return (
     <article className={`mc-trip${featured ? ' is-featured' : ''}`} aria-label={product.name} data-theme={featured ? 'dark' : undefined}>
@@ -62,7 +65,8 @@ function TripCard({ product, state, featured = false }: {
         <p>{product.description}</p>
         <footer>
           <span className="mc-trip-facts"><span className="mc-trip-meta"><Clock3 size={14} aria-hidden="true" />{product.available_sizes?.[0] ?? 'Flexible duration'}</span>
-          <span className="mc-price"><small>From </small><strong>{money(product.price)}</strong><small> / traveler</small></span>
+          <span className="mc-price"><small>From </small><strong>{money(product.price * party)}</strong><small>{party > 1 ? ` for ${party} travelers` : ' / traveler'}</small></span>
+          <BudgetNote totalDollars={product.price * party} travelers={party} perTravelerCents={state.budgetCeilingPerTravelerCents} />
           </span>
           <button type="button" className="mc-trip-open" disabled={state.isLoading} onClick={() => state.openTripDetails(product)} aria-label={`${featured ? 'Explore this trip' : 'Details'}: ${product.name}`}>
             {featured ? 'Explore this trip' : 'Details'}<ArrowRight size={16} aria-hidden="true" />
@@ -126,11 +130,28 @@ export function DiscoveryWorkspace({ state, onClear, onDiscover }: {
     return [...pool].sort((a, b) => score(b) - score(a)).slice(0, 3);
   }, [pool, hasTurn, state.travelerProfile, state.previewProfile, state.memoryFacts, state.previewFacts]);
 
+  const lastRequest = [...state.messages].reverse().find(message => message.role === 'user')?.text;
+  const profile = state.travelerProfile ?? state.previewProfile;
+  const perTraveler = state.budgetCeilingPerTravelerCents;
+  const tripFacts = [
+    profile?.home_airport && `From ${profile.home_airport}`,
+    state.travelersCount > 0 && `${state.travelersCount} ${state.travelersCount === 1 ? 'traveler' : 'travelers'}`,
+    perTraveler != null && Number.isFinite(perTraveler) && `${money(perTraveler / 100)} each`,
+  ].filter((fact): fact is string => Boolean(fact));
+  const compareAll = () => {
+    const compared = new Set(state.comparedTrips.map(trip => trip.product_id));
+    options.filter(trip => !compared.has(trip.product_id)).forEach(state.compareTrip);
+    state.openComparison();
+  };
+
   return (
     <section className="mc-workspace" aria-label="Meridian concierge">
       <header className="mc-welcome">
-        <div><h1>{hasTurn ? 'Let’s make it your kind of trip.' : greetingHeading}</h1>
-        <span>A trip that feels like you.</span></div>
+        <div>
+          <h1>{hasTurn ? tripHeadline(lastRequest, options) ?? 'Let’s make it your kind of trip.' : greetingHeading}</h1>
+          {tripFacts.length > 0 ? <ul className="mc-trip-brief" aria-label="Planning for">{tripFacts.map(fact => <li key={fact}>{fact}</li>)}</ul>
+            : <span>A trip that feels like you.</span>}
+        </div>
         <button type="button" className="mc-text-button mc-walkthrough" onClick={onClear} aria-label="How it works: start the capability ladder at Phase 1">How it works<ArrowRight size={15} aria-hidden="true" /></button>
       </header>
 
@@ -164,9 +185,13 @@ export function DiscoveryWorkspace({ state, onClear, onDiscover }: {
       {!state.error && !catalogLoading && !catalogFailed && !catalogEmpty
         && options.length > 0 && <section className="mc-collection" aria-label={hasTurn ? 'Your trip recommendations' : 'Travel inspiration'}>
         <TripCard key={options[0].product_id} product={options[0]} state={state} featured />
+        {options.length > 1 && !state.isLoading && <div className="mc-more-trips">
+          <h2>{hasTurn ? 'Other options' : 'More to explore'}</h2>
+          <button type="button" className="mc-text-button" onClick={compareAll}>Compare all {options.length === 2 ? 'two' : 'three'}</button>
+        </div>}
         <div className="mc-supporting-trips">{options.slice(1).map(product => <TripCard key={product.product_id} product={product} state={state} />)}</div>
         {onDiscover && !state.isLoading && <button type="button" className="mc-text-button" onClick={onDiscover}>Explore more<ArrowRight size={15} aria-hidden="true" /></button>}
-        <p className="mc-catalog-note">Meridian collection, USD per traveler. Dates and availability confirmed when you plan.</p>
+        <p className="mc-catalog-note">Meridian collection, prices in USD. Dates and availability confirmed when you plan.</p>
       </section>}
       {hasTurn && !state.isLoading && !state.error && options.length === 0 && <div className="mc-empty-results"><Compass size={24} aria-hidden="true" /><div>
         {state.recoveryRequest ? <><strong>Review your recovery options</strong><p>Open the recovery plan to find alternatives. You’ll review the shortlist before requesting a hold.</p></>

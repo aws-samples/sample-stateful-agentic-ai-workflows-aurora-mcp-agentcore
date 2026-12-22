@@ -1,22 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ComponentType } from 'react';
 import { motion } from 'motion/react';
 import {
   ChevronLeft,
-  ChevronRight,
-  Compass,
-  Mail,
+  Heart,
   Moon,
   ArrowRight,
   AlertTriangle,
   RefreshCw,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Settings2,
   Sun,
-  UserRound,
 } from 'lucide-react';
-import { BoardingPass, ConciergeBell } from './icons/TravelIcons';
 import { ChatComposer } from './components/ChatComposer';
 import { CapabilityBrief } from './components/CapabilityBrief';
 import { SURFACES, useJourney, useSurfaceUrlState } from './journey/useJourney';
@@ -45,30 +37,11 @@ import { IconTooltip } from './components/ShowcaseTooltip';
 import type { MeridianShowcaseState } from './hooks/useMeridianShowcase';
 import type { Phase } from '../types';
 import { MERIDIAN_MARK_SRC } from '../lib/meridianBrand';
-import { TravelerAvatar } from './components/TravelerAvatar';
-import { HeaderAccount } from './components/HeaderAccount';
-import { travelBriefLabel } from './lib/travelerIdentity';
+import { AccountMenu, type AccountMenuItem } from './components/AccountMenu';
 import { usePrefersReducedMotion } from './lib/prefersReducedMotion';
 import { SHOWCASE_PHASES } from './lib/showcaseAdapters';
 
-type NavItemId = 'concierge' | 'trips' | 'discover' | 'profile' | 'preferences' | 'messages';
 type ShowcaseTheme = 'dark' | 'light';
-
-/** Lucide's own marks and the travel set drawn to match it share this shape.
- *  Lucide types `size` as string | number, so widen rather than narrow. */
-type NavIcon = ComponentType<{
-  size?: string | number;
-  strokeWidth?: string | number;
-}>;
-
-const navItems: { id: NavItemId; label: string; icon: NavIcon }[] = [
-  { id: 'concierge', label: 'Concierge', icon: ConciergeBell },
-  { id: 'trips', label: 'Trips', icon: BoardingPass },
-  { id: 'discover', label: 'Discover', icon: Compass },
-  { id: 'profile', label: 'Profile', icon: UserRound },
-  { id: 'preferences', label: 'Preferences', icon: Settings2 },
-  { id: 'messages', label: 'Messages', icon: Mail },
-];
 
 function BrandMark() {
   return (
@@ -170,12 +143,6 @@ export function DesktopMeridianApp({
   const [travelBriefRequested, setTravelBriefRequested] = useState(false);
   const [forYouCollapsed, setForYouCollapsed] = useState(false);
   const [activityCollapsed, setActivityCollapsed] = useState(false);
-  // Collapsed by default: the nav is product chrome, and the 136px it gives
-  // back goes to the transcript and result cards, which is what a room reads.
-  // Presenters can expand it to show the surrounding product.
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
-    typeof window === 'undefined' || !window.matchMedia?.('(min-width: 1440px)').matches,
-  );
   // The evidence rail is the proof surface, not the story. Folding it away
   // hands its ~400px to the transcript, which is what the room is reading
   // while a phase runs. Open by default: the ladder's whole argument is that
@@ -208,22 +175,6 @@ export function DesktopMeridianApp({
             label: 'Connecting to Meridian',
             detail: 'Live data pending',
           };
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-
-    // Narrow viewports force the rail closed, but going wide again must not
-    // re-open it — that used to discard a presenter's manual choice every time
-    // the window crossed the breakpoint.
-    const compactSidebar = window.matchMedia('(max-width: 1180px)');
-    const collapseWhenNarrow = () => {
-      if (compactSidebar.matches) setSidebarCollapsed(true);
-    };
-
-    collapseWhenNarrow();
-    compactSidebar.addEventListener('change', collapseWhenNarrow);
-    return () => compactSidebar.removeEventListener('change', collapseWhenNarrow);
-  }, []);
 
   // The row scrolls on a narrow screen, and a surface you cannot see is a
   // surface you will not find. Keep the active one in view.
@@ -262,13 +213,7 @@ export function DesktopMeridianApp({
     setView('ladder');
   };
 
-  const openNavItem = (id: NavItemId) => {
-    if (id === 'concierge') {
-      setNavPanel(null);
-      setMemoryOpen(false);
-      setView('concierge');
-      return;
-    }
+  const openNavItem = (id: AccountMenuItem) => {
     if (id === 'profile') {
       setNavPanel(null);
       setMemoryOpen(false);
@@ -296,83 +241,9 @@ export function DesktopMeridianApp({
               ? 'is-experience is-finale'
               : 'is-proof is-ladder'
       }${isBriefing ? ' is-solution-briefing' : ''}${isRecoveryView ? ' is-continuity-rail' : ''}${
-        sidebarCollapsed ? ' is-sidebar-collapsed' : ''
-      }${
         railCollapsed ? ' is-rail-collapsed' : ''
       }`}
     >
-      <aside className="mds-desktop-sidebar">
-        <div className="mds-sidebar-head">
-          <div className="mds-brand">
-            <BrandMark />
-            <span className="mds-brand-name">Meridian<small>Travel concierge</small></span>
-          </div>
-          <IconTooltip label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
-            <button
-              type="button"
-              className="mds-sidebar-toggle"
-              onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
-              aria-label={sidebarCollapsed ? 'Expand navigation sidebar' : 'Collapse navigation sidebar'}
-              aria-expanded={!sidebarCollapsed}
-            >
-              {sidebarCollapsed
-                ? <PanelLeftOpen size={18} aria-hidden="true" />
-                : <PanelLeftClose size={18} aria-hidden="true" />}
-            </button>
-          </IconTooltip>
-        </div>
-        <nav className="mds-nav-items" aria-label="Desktop navigation">
-          {navItems.map((item) => {
-            // The sidebar is visible beside the ladder, desk and evidence; Concierge
-            // is current only on its own view, where the header tab already says so.
-            const isActive =
-              (item.id === 'concierge' && view === 'concierge'
-                && navPanel === null && !memoryOpen) ||
-              (item.id === 'preferences' && memoryOpen) ||
-              navPanel === (item.id as NavPanelId);
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`mds-nav-item${isActive ? ' is-active' : ''}`}
-                aria-current={isActive ? 'page' : undefined}
-                aria-label={item.label}
-                title={sidebarCollapsed ? item.label : undefined}
-                onClick={() => openNavItem(item.id)}
-              >
-                <span className="mds-nav-icon" aria-hidden="true">
-                  <Icon size={18} strokeWidth={1.8} />
-                </span>
-                <span className="mds-nav-label">{item.label}</span>
-                {item.id === 'messages' && state.messages.length > 0 && (
-                  <b>{state.messages.length}</b>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-        <div className="mds-sidebar-spacer" />
-        <div className="mc-sidebar-note"><span>Every detail.</span><span>Every step of the way.</span><button type="button" onClick={() => setView('recovery')}>Your recovery desk<ArrowRight size={14} aria-hidden="true" /></button></div>
-        <button
-          type="button"
-          className="mds-account-mini"
-          onClick={() => openNavItem('profile')}
-          aria-label={travelBriefLabel(state.traveler)}
-        >
-          <span className="mds-avatar is-photo" aria-hidden="true">
-            <TravelerAvatar traveler={state.traveler} width={640} height={960} />
-          </span>
-          <div className="mds-account-copy">
-            <strong>{state.traveler.name}</strong>
-            <span className="mds-account-loyalty">
-              <span>Travel brief</span>
-            </span>
-          </div>
-          <ChevronRight className="mds-account-chevron" size={16} aria-hidden="true" />
-        </button>
-      </aside>
-
       <header className="mds-shell-header">
         <div className="mc-audience-brand"><BrandMark /><span>Meridian</span></div>
         <nav className="mds-shell-surface-nav" aria-label="Meridian capability ladder">
@@ -408,7 +279,6 @@ export function DesktopMeridianApp({
         </nav>
 
         <div className="mds-shell-status">
-          {isProduct && <button type="button" className="mc-profile-toggle" onClick={() => openNavItem('profile')} aria-label={travelBriefLabel(state.traveler)}><TravelerAvatar traveler={state.traveler} width={40} height={40} /></button>}
           <span
             className={`mds-status-pill ${runtimeStatus.className}`}
             role="status"
@@ -432,10 +302,11 @@ export function DesktopMeridianApp({
                 : <Moon size={17} aria-hidden="true" />}
             </button>
           </IconTooltip>
-          <HeaderAccount
-            traveler={state.traveler}
-            onOpenTravelBrief={isProduct ? () => openNavItem('profile') : undefined}
-          />
+          <button type="button" className="mc-header-saved" onClick={() => openNavItem('trips')}
+            aria-label={`Saved trips, ${state.savedTrips.length}`}>
+            <Heart size={18} aria-hidden="true" /><span>Saved</span>{state.savedTrips.length}
+          </button>
+          <AccountMenu traveler={state.traveler} messageCount={state.messages.length} onOpen={openNavItem} />
         </div>
       </header>
 
@@ -620,6 +491,15 @@ export function DesktopMeridianApp({
                 else { journey.refresh(); setView('proof'); }
               }}
               showHeading={!isLadder}
+              aside={<JourneyContinuityRail
+                document={journey.document}
+                error={journey.error}
+                loading={journey.loading || (runPhase === 5 && state.isLoading)}
+                thread={runPhase === 5 ? state.conversationId : null}
+                running={runPhase === 5 && state.isLoading}
+                onStopSession={stopSession}
+                onStopSettled={refreshJourney}
+              />}
             />
           )}
           </motion.div>
@@ -646,23 +526,6 @@ export function DesktopMeridianApp({
               void state.submitPrompt(state.recoveryRequest, 5, { reviewOnly: true, intent: 'recovery' });
               setView('recovery');
             }} />
-        </aside>
-      )}
-
-      {isRecovery && (
-        <aside
-          className="mds-desktop-right is-continuity"
-          aria-label="Journey continuity"
-        >
-          <JourneyContinuityRail
-            document={journey.document}
-            error={journey.error}
-            loading={journey.loading || (runPhase === 5 && state.isLoading)}
-            thread={runPhase === 5 ? state.conversationId : null}
-            running={runPhase === 5 && state.isLoading}
-            onStopSession={stopSession}
-            onStopSettled={refreshJourney}
-          />
         </aside>
       )}
 

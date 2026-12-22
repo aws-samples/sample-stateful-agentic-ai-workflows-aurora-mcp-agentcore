@@ -1,0 +1,140 @@
+/* The app frame: one header over one workspace, with a side pane where a surface has one.
+   This file alone places the header, the workspace and the pane. */
+.mds-root[data-theme] { --mds-header-height: 68px; --mds-pane: 384px; }
+.mds-root[data-theme] .mds-desktop-app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--mds-pane);
+  grid-template-rows: var(--mds-header-height) minmax(0, 1fr);
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+  background: var(--mds-ground);
+}
+.mds-root[data-theme] .mds-desktop-app.is-discovery { --mds-pane: clamp(360px, 29vw, 460px); }
+.mds-root[data-theme] .mds-desktop-app.is-ladder.is-rail-collapsed { --mds-pane: 56px; }
+.mds-root[data-theme] .mds-desktop-app:is(.is-presenter-proof, .is-finale) { grid-template-columns: minmax(0, 1fr); }
+.mds-root[data-theme] .mds-desktop-app > .mds-desktop-main {
+  grid-column: 1; grid-row: 2; display: flex; flex-direction: column; height: 100%; min-height: 0;
+  background: var(--mds-ground);
+}
+.mds-root[data-theme] .mds-desktop-app > .mds-desktop-main > .mds-desktop-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.mds-root[data-theme] .mds-desktop-app > .mds-desktop-main > :not(.mds-desktop-scroll) { flex: none; }
+.mds-root[data-theme] .mds-desktop-app .mc-saved-journeys { margin: 0 0 4px; }
+.mds-root[data-theme] .mds-desktop-app > .mds-desktop-right {
+  grid-column: 2; grid-row: 2; height: 100%; min-height: 0; border: 0;
+  border-left: 1px solid var(--mds-separator); border-radius: 0;
+}
+
+/* Header */
+.mds-root[data-theme] .mds-desktop-app > .mds-shell-header {
+  position: relative; z-index: 40; overflow: visible;
+  grid-column: 1 / -1; grid-row: 1;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 34px;
+  height: 100%; min-height: 0; padding: 0 128px 0 32px;
+  border: 0; border-bottom: 1px solid var(--mds-separator); border-radius: 0; background: var(--mds-ground);
+}
+.mds-root[data-fullscreen='true'] .mds-desktop-app > .mds-shell-header { padding-right: 32px; }
+.mds-root[data-theme] .mc-audience-brand {
+  display: flex; align-items: center; gap: 11px; color: var(--mds-label);
+  font: var(--mds-type-title-2); letter-spacing: var(--mds-tracking-display);
+}
+.mds-root[data-theme] .mc-audience-brand :is(span, .mds-brand-mark) { display: block; }
+.mds-root[data-theme] .mc-audience-brand .mds-brand-mark { width: 32px; height: 32px; }
+.mds-root[data-theme] .mds-shell-surface-nav { min-width: 0; height: 100%; overflow-x: auto; scrollbar-width: none; }
+.mds-root[data-theme] .mds-shell-header .mds-surface-switch {
+  display: flex; gap: 26px; width: max-content; max-width: none; height: 100%; margin: 0; padding: 0;
+  overflow: visible; border: 0; border-radius: 0; background: none;
+}
+.mds-root[data-theme] .mds-shell-header .mds-surface-switch > li { flex: none; height: 100%; }
+.mds-root[data-theme] .mds-shell-header .mds-surface-tab {
+  height: 100%; min-height: 44px; padding: 0; border: 0; border-block: 2px solid transparent; border-radius: 0;
+  background: none; color: var(--mds-label-2); white-space: nowrap;
+}
+.mds-root[data-theme] .mds-shell-header .mds-surface-tab strong { font: var(--mds-type-body); }
+.mds-root[data-theme] .mds-shell-header .mds-surface-tab small { display: none; }
+.mds-root[data-theme] .mds-shell-header .mds-surface-tab:hover { background: none; color: var(--mds-label); }
+.mds-root[data-theme] .mds-shell-header .mds-surface-tab.is-active { border-bottom-color: var(--mds-tint); color: var(--mds-label); }
+.mds-root[data-theme] .mds-shell-header .mds-surface-tab.is-active::after { display: none; }
+.mds-root[data-theme] .mds-shell-header .mds-surface-tab.is-active strong { font: var(--mds-type-headline); color: inherit; }
+.mds-root[data-theme] .mds-shell-status { display: flex; align-items: center; gap: 18px; min-width: 0; }
+.mds-root[data-theme] .mds-shell-status .mds-status-pill { padding: 0; border: 0; background: none; white-space: nowrap; }
+/* The label says it all in the header; the detail is for screen readers. */
+.mds-root[data-theme] .mds-shell-status :is(.mds-status-sep, .mds-status-unit) {
+  position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%);
+}
+.mds-root .mc-header-saved {
+  display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0; border: 0; background: none;
+  color: var(--mds-label); font: var(--mds-type-body); white-space: nowrap; cursor: pointer;
+}
+.mds-root .mc-header-saved:hover { color: var(--mds-blue); }
+.mds-root[data-theme] .mds-theme-toggle { width: 44px; height: 44px; border: 0; background: none; }
+.mds-root :is(.mc-header-saved, .mds-theme-toggle):focus-visible { outline: 2px solid var(--mds-tint); outline-offset: 2px; }
+
+/* Presenter controls: two quiet icons at the end of the header, gone in fullscreen. */
+.mds-root[data-theme] { --mds-controls-height: 0px; position: relative; }
+.mds-root .mc-presenter-controls {
+  position: absolute; top: 0; right: 20px; z-index: 41; display: flex; align-items: center;
+  height: var(--mds-header-height); min-height: 0; padding: 0; border: 0; background: none;
+}
+.mds-root .mc-presenter-controls[hidden] { display: none; }
+.mds-root .mc-presenter-actions { width: auto; gap: 0; flex-wrap: nowrap; }
+.mds-root[data-theme] .mc-presenter-actions > button.mc-present-button,
+.mds-root[data-theme] .mc-display-settings > summary {
+  width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--mds-radius-full);
+  background: none; color: var(--mds-label-2);
+}
+.mds-root[data-theme] .mc-presenter-actions > button.mc-present-button:hover,
+.mds-root[data-theme] .mc-display-settings > summary:hover { filter: none; background: var(--mds-surface-2); color: var(--mds-label); }
+.mds-root .mc-display-settings[open] > summary svg { transform: none; }
+.mds-root .mc-display-settings-panel { left: auto; right: 0; }
+
+/* Tabs come before the status label. A lost connection still shows its own notice. */
+@media (max-width: 1240px) {
+  .mds-root[data-theme] .mds-shell-status .mds-status-pill {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+}
+@media (max-width: 1280px) {
+  .mds-root[data-theme] { --mds-pane: 340px; }
+  .mds-root[data-theme] .mds-desktop-app > .mds-shell-header { gap: 24px; padding-left: 22px; }
+  .mds-root[data-theme] .mds-shell-header .mds-surface-switch { gap: 20px; }
+  .mds-root[data-theme] .mds-shell-status { gap: 10px; }
+  .mds-root .mc-header-saved > span { display: none; }
+}
+/* Projector type is larger, so the tabs need the status label's room sooner. */
+@media (max-width: 1500px) {
+  .mds-root[data-projector-readability='true'] .mds-shell-status .mds-status-pill {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .mds-root[data-projector-readability='true'] .mds-shell-header .mds-surface-switch { gap: 18px; }
+}
+@media (min-width: 1051px) and (max-height: 800px) { .mds-root[data-theme] { --mds-header-height: 58px; } }
+/* Narrow screens: the header wraps and the page scrolls as one document. */
+@media (max-width: 1050px) {
+  .mds-root[data-theme] .mds-desktop-app { display: flex; flex-direction: column; height: auto; min-height: 100dvh; overflow: visible; }
+  .mds-root[data-theme] .mds-desktop-app > .mds-shell-header {
+    display: flex; flex-wrap: wrap; gap: 0 12px; height: auto; padding: 10px 116px 0 20px;
+  }
+  .mds-root[data-fullscreen='true'] .mds-desktop-app > .mds-shell-header { padding-right: 20px; }
+  .mds-root[data-theme] .mds-shell-surface-nav { order: 3; flex: 1 0 calc(100% + 96px); height: 46px; margin-right: -96px; }
+  .mds-root[data-theme] .mds-shell-status { min-height: 46px; margin-left: auto; }
+  .mds-root[data-theme] .mds-desktop-app > :is(.mds-desktop-main, .mds-desktop-right) {
+    width: 100%; height: auto; overflow: visible; border-left: 0;
+  }
+  .mds-root[data-theme] .mds-desktop-app > .mds-desktop-right { border-top: 1px solid var(--mds-separator); }
+  .mds-root[data-theme] .mds-desktop-app > .mds-desktop-main > .mds-desktop-scroll { height: auto; overflow: visible; }
+  .mds-root .mc-presenter-controls { top: 10px; right: 12px; height: 46px; }
+}
+@media (max-width: 600px) {
+  .mds-root[data-theme] .mds-shell-status { gap: 4px; }
+  .mds-root[data-theme] .mds-theme-toggle { width: 36px; }
+  .mds-root[data-theme] .mds-desktop-app > .mds-shell-header { padding: 10px 92px 0 16px; }
+  .mds-root[data-theme] .mds-shell-surface-nav { flex-basis: calc(100% + 76px); margin-right: -76px; }
+  .mds-root[data-theme] .mc-audience-brand { gap: 0; }
+  .mds-root[data-theme] .mc-audience-brand > span { font-size: inherit; }
+  .mds-root[data-theme] .mc-audience-brand .mds-brand-mark { display: none; }
+  .mds-root[data-theme] .mc-account > summary { gap: 2px; }
+  .mds-root .mc-presenter-controls { right: 4px; }
+}

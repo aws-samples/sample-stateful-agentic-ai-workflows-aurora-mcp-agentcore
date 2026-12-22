@@ -1,7 +1,6 @@
 /* A reading surface: keep the app navigation, give architecture the full width. */
-.mds-root .mds-desktop-app.is-solution-briefing .mds-desktop-sidebar { display:none; }
 .mds-root .mds-desktop-app.is-solution-briefing .mds-desktop-scroll { padding:0; gap:0; }
-.mds-root .is-solution-briefing .mds-shell-header { grid-column:1 / -1; grid-template-columns:auto minmax(0,1fr) auto; gap:24px; }
+.mds-root .is-solution-briefing .mds-shell-header { gap:24px; }
 .mds-root .is-solution-briefing .mc-audience-brand { display:flex; align-items:center; gap:10px; font:var(--mds-type-title-2); font-weight:var(--mds-weight-medium); letter-spacing:var(--mds-tracking-title); color:var(--mds-label); }
 .mds-brief { width:100%; min-width:0; box-sizing:border-box; max-width:1760px; margin:0 auto; padding:32px 40px 40px; color:var(--mds-label); font:var(--mds-type-body); container-type:inline-size; }
 .mds-brief p { margin:0; color:var(--mds-label-2); }
@@ -61,9 +60,6 @@
 @container (max-width:760px) {
   .mds-brief-head h1 { font:var(--mds-type-title-1); letter-spacing:var(--mds-tracking-display); }
   .mds-brief h2 { font:var(--mds-type-title-2); letter-spacing:var(--mds-tracking-title); }
-}
-@media (min-width:861px) {
-  .mds-root[data-theme] .mds-desktop-app.is-solution-briefing { grid-template-columns:0 minmax(0,1fr); }
 }
 @media (min-width:1241px) {
   .mds-root[data-audience-layout='true'] .mds-brief-head { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px 24px; padding-bottom:24px; }

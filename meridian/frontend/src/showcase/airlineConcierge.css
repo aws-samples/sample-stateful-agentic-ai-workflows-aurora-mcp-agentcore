@@ -1,5 +1,4 @@
 /* Shared Meridian typography, airline wayfinding, and destination photography. */
-.mds-root .mds-desktop-app { grid-template-rows: 72px minmax(0, 1fr); }
 .mds-root .mds-shell-header { background: var(--mds-surface); border-color: var(--mds-separator); padding: 0 26px; gap: 14px; }
 .mds-root .mds-shell-header .mds-surface-switch { display: flex; width: auto; gap: 18px; padding: 0; border: 0; border-radius: 0; background: none; }
 .mds-root .mds-shell-header .mds-surface-tab { height: 72px; min-height: 44px; padding: 0 4px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--mds-label-2); background: none; box-shadow: none; }
@@ -10,39 +9,17 @@
 .mds-root .mds-shell-status { padding-right: 0; gap: 16px; }
 .mds-root .mds-shell-status .mds-status-pill { border: 0; background: none; color: var(--mds-label-2); font: var(--mds-type-footnote); font-weight: var(--mds-weight-medium); padding: 0; }
 .mds-root .mds-theme-toggle { position: static; flex-shrink: 0; width: 36px; height: 36px; border: 1px solid var(--mds-control-line); background: transparent; color: var(--mds-label-2); box-shadow: none; }
-.mds-root .mds-desktop-sidebar { background: var(--mds-surface); border-right: 0; color: var(--mds-label); }
-.mds-root .mds-sidebar-head { gap: 14px; }
-.mds-root .mds-brand { color: var(--mds-label); gap: 10px; }
 .mds-root .mds-brand-mark { width: 34px; height: 34px; border-radius: var(--mds-radius-m); border: 0; box-shadow: none; }
-.mds-root .mds-brand-name { font: var(--mds-type-title-1); font-weight: var(--mds-weight-medium); letter-spacing: var(--mds-tracking-display); }
-.mds-brand-name small { display: block; margin-top: 5px; font: var(--mds-type-caption); }
-.mds-root .mds-sidebar-toggle { color: var(--mds-label-2); border-color: var(--mds-control-line); background: transparent; }
-.mds-root .mds-nav-item { color: var(--mds-label-2); border: 0; box-shadow: none; border-radius: var(--mds-radius-s); min-height: 44px; }
-.mds-root .mds-nav-item:hover { color: var(--mds-label); background: var(--mds-surface-2); }
-.mds-root .mds-nav-item.is-active { background: var(--mds-surface-2); color: var(--mds-label); box-shadow: none; }
-.mds-root .mds-nav-item.is-active::before { display: none; }
-.mds-root .mds-nav-label { font: var(--mds-type-body); font-weight: var(--mds-weight-medium); }
-.mds-root .mds-account-mini { color: var(--mds-label); border-color: var(--mds-separator); }
-.mds-root .mds-account-copy strong { font: var(--mds-type-body); font-weight: var(--mds-weight-semibold); color: var(--mds-label); }
-.mds-root .mds-account-copy .mds-account-loyalty { font: var(--mds-type-caption); line-height: 1.25; color: var(--mds-label-2); }
-.mds-root .mc-sidebar-note { padding: 0 12px 32px; font: var(--mds-type-title-3); font-weight: var(--mds-weight-regular); letter-spacing: var(--mds-tracking-title); color: var(--mds-label-2); }
-.mds-root .mc-sidebar-note > span { display: block; text-wrap: balance; }
-.mds-root .mc-sidebar-note button { display: flex; align-items: center; gap: 8px; min-height: 32px; margin-top: 8px; padding: 0; background: none; border: 0; color: var(--mds-blue); font: var(--mds-type-footnote); cursor: pointer; }
-.mds-root .is-sidebar-collapsed .mc-sidebar-note { display: none; }
 .mds-root .mds-desktop-app.is-discovery {
   --mds-right-rail: 306px;
-  height: 100dvh;
-  min-height: 720px;
-  grid-template-columns: 220px minmax(0, 1fr) var(--mds-right-rail);
   overflow: hidden;
   background: var(--mds-ground);
 }
-.mds-root .mds-desktop-app.is-discovery.is-sidebar-collapsed { grid-template-columns: 76px minmax(0, 1fr) var(--mds-right-rail); }
 .mds-root .mds-desktop-app.is-discovery .mds-desktop-main { display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--mds-ground); }
 .mds-root .mds-desktop-app.is-discovery .mds-desktop-scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0; min-height: 0; }
 .mds-root .mds-desktop-app.is-discovery .mds-view-swap { flex: 1 0 auto; }
 .mds-root .mds-desktop-app.is-discovery .mds-desktop-dock { flex: 0 0 auto; padding: 17px 30px 20px; background: var(--mds-surface); border-top: 1px solid var(--mds-separator); }
-.mds-root .mds-desktop-app.is-discovery .mds-desktop-right.is-concierge { grid-column: 3; grid-row: 2; padding: 28px 24px; overflow-y: auto; background: var(--mds-surface); border-left: 1px solid var(--mds-separator); display: block; }
+.mds-root .mds-desktop-app.is-discovery .mds-desktop-right.is-concierge { padding: 28px 24px; overflow-y: auto; background: var(--mds-surface); border-left: 1px solid var(--mds-separator); display: block; }
 .mds-root .mc-workspace { padding: 30px; color: var(--mds-label); }
 /* Both regions sit flush against a column that clips overflow, so the ring sits inside. */
 .mds-root .mds-desktop-scroll:focus-visible,
@@ -56,7 +33,6 @@
 .mds-root .mc-connection-notice button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 /* Both notices are strips. Naming every row keeps either notice out of the
    workspace's stretch track in the grid layouts; flex layouts ignore it. */
-.mds-root .mds-desktop-app .mds-desktop-main { grid-template-rows: auto auto minmax(0, 1fr) auto; }
 .mds-root .mds-desktop-main > .mc-request-wait { grid-row: 1; }
 .mds-root .mds-desktop-main > .mc-connection-notice { grid-row: 2; }
 .mds-root .mds-desktop-main > .mds-desktop-scroll { grid-row: 3; }
@@ -243,14 +219,12 @@
 .mds-root .is-discovery .mds-trip-modal-body h2 { font-family: var(--mds-font); }
 .mds-root .is-discovery .mds-trip-facts b { color: var(--mds-label); }
 .mds-root .is-discovery .mds-toast { background: var(--mds-label); color: var(--mds-ground); }
-.mds-root .mc-workspace button:focus-visible, .mds-root .mc-brief button:focus-visible, .mds-root .mds-shell-header button:focus-visible, .mds-root .mds-desktop-sidebar button:focus-visible { outline: 2px solid var(--mds-tint); outline-offset: 2px; }
+.mds-root .mc-workspace button:focus-visible,
+.mds-root .mc-brief button:focus-visible,
+.mds-root .mds-shell-header button:focus-visible { outline: 2px solid var(--mds-tint); outline-offset: 2px; }
 .mds-root .mc-workspace button:disabled { opacity: .55; cursor: wait; }
 .mds-root ::selection { color: var(--mds-ground); background: var(--mds-blue); }
-@media (min-width: 1440px) {
-  .mds-root .mds-desktop-app.is-discovery:not(.is-sidebar-collapsed) { grid-template-columns: 220px minmax(0, 1fr) var(--mds-right-rail); }
-}
 @media (max-width: 1240px) and (min-width: 861px) {
-  .mds-root .mds-desktop-app.is-discovery, .mds-root .mds-desktop-app.is-discovery.is-sidebar-collapsed { grid-template-columns: 76px minmax(0, 1fr) 268px; }
   .mds-root .mds-desktop-app.is-discovery .mds-desktop-right.is-concierge { padding: 24px 18px; }
   .mds-root .mc-workspace { padding: 25px; }
   .mds-root .mds-desktop-app.is-discovery .mds-desktop-dock { padding-inline: 25px; }
@@ -265,26 +239,15 @@
   .mds-root .mds-shell-header .mds-surface-switch { gap: 12px; }
 }
 @media (max-width: 860px) {
-  .mds-root .mds-desktop-app.is-discovery, .mds-root .mds-desktop-app.is-discovery.is-sidebar-collapsed { display: flex; flex-direction: column; height: auto; min-height: 100dvh; overflow: visible; }
-  .mds-root .mds-desktop-app .mds-desktop-sidebar { position: relative; height: 66px; min-height: 66px; display: flex; align-items: center; flex-direction: row; padding: 10px 18px; gap: 20px; overflow: visible; }
-  .mds-root .mds-desktop-sidebar .mds-sidebar-head { display: flex; align-items: center; margin: 0; }
-  .mds-root .mds-desktop-sidebar .mds-brand { display: flex; }
-  .mds-root .mds-desktop-sidebar .mds-brand-name { display: block; font: var(--mds-type-title-2); font-weight: var(--mds-weight-medium); letter-spacing: var(--mds-tracking-title); }
-  .mds-root .mds-desktop-sidebar .mds-brand-name small { display: none; }
-  .mds-root .mds-desktop-sidebar .mds-brand-mark { width: 28px; height: 28px; }
-  .mds-root .mds-sidebar-toggle, .mds-root .mds-account-mini, .mc-sidebar-note, .mds-root .mds-sidebar-spacer { display: none; }
-  .mds-root .mds-desktop-sidebar .mds-nav-items { display: flex; flex-direction: row; gap: 4px; margin: 0 0 0 auto; padding: 0; }
-  .mds-root .mds-desktop-sidebar .mds-nav-item { display: none; width: 38px; min-height: 40px; height: 40px; padding: 8px; }
-  .mds-root .mds-desktop-sidebar .mds-nav-item:nth-child(2), .mds-root .mds-desktop-sidebar .mds-nav-item:nth-child(3), .mds-root .mds-desktop-sidebar .mds-nav-item:nth-child(4) { display: flex; }
-  .mds-root .mds-desktop-sidebar .mds-nav-label { display: none; }
-  .mds-root .mds-shell-header { display: flex; gap: 8px; min-height: 54px; padding: 0 16px; }
+  .mds-root .mds-desktop-app.is-discovery { display: flex; flex-direction: column; overflow: visible; }
+  .mds-root .mds-shell-header { display: flex; gap: 8px; padding: 0 16px; }
   .mds-root .mds-shell-surface-nav { overflow-x: auto; flex: 1; }
   .mds-root .mds-shell-header .mds-surface-switch { display: flex; width: max-content; gap: 18px; }
   .mds-root .mds-shell-header .mds-surface-tab { height: 54px; }
   .mds-root .mds-shell-header .mds-surface-tab strong { font: var(--mds-type-footnote); }
   .mds-root .mds-shell-status .mds-status-pill { display: none; }
   .mds-root .mds-theme-toggle { width: 30px; height: 30px; }
-  .mds-root .mds-desktop-app.is-discovery .mds-desktop-main { overflow: visible; min-height: 0; width: 100%; }
+  .mds-root .mds-desktop-app.is-discovery .mds-desktop-main { overflow: visible; width: 100%; }
   .mds-root .mds-desktop-app.is-discovery .mds-desktop-scroll { overflow: visible; }
   .mds-root .mds-desktop-app.is-discovery .mds-desktop-dock { padding: 16px 18px; }
   .mds-root .mds-desktop-app.is-discovery .mds-desktop-right.is-concierge { padding: 26px 22px; border: 0; border-top: 1px solid var(--mds-separator); overflow: visible; }
@@ -321,14 +284,7 @@
   @keyframes mc-thinking { to { opacity: .35; } }
 }
 /* Stronger specificity than the incumbent projector chrome. */
-.mds-root[data-theme] .mds-desktop-app.is-projector .mds-desktop-sidebar { background: var(--mds-surface); border-color: var(--mds-separator); }
-.mds-root[data-theme] .mds-desktop-app.is-projector .mds-brand { color: var(--mds-label); }
-.mds-root[data-theme] .mds-desktop-app.is-projector .mds-nav-item { color: var(--mds-label-2); background: transparent; }
-.mds-root[data-theme] .mds-desktop-app.is-projector .mds-nav-item.is-active { color: var(--mds-label); background: var(--mds-surface-2); }
-.mds-root[data-theme] .mds-desktop-app.is-projector .mds-nav-item:hover { color: var(--mds-label); background: var(--mds-surface-2); }
 .mds-root[data-theme] .mds-desktop-app.is-projector .mds-shell-header .mds-surface-tab { display: flex; align-items: center; justify-content: center; }
-.mds-root .mds-desktop-app:not(.is-sidebar-collapsed) .mds-sidebar-head { flex-wrap: wrap; }
-.mds-root .mds-desktop-app:not(.is-sidebar-collapsed) .mds-brand-name { overflow: visible; text-overflow: clip; }
 .mds-root .mc-preferences li, .mds-root .mc-brief-details dt { font: var(--mds-type-body); }
 .mds-root .mc-trip-meta { font: var(--mds-type-body); }
 .mds-root .mc-pass-main, .mds-root .mc-pass-stub { min-width: 0; }
@@ -398,14 +354,9 @@
 .mds-root[data-theme] .mds-desktop-app.is-projector {
   background: var(--mds-ground);
 }
-.mds-root[data-theme] .mds-desktop-app.is-projector .mds-brand,
-.mds-root[data-theme] .mds-desktop-app.is-projector .mds-brand-name { font-family: var(--mds-font); }
-.mds-root[data-theme] .mds-desktop-app.is-projector .mds-account-loyalty span { color: var(--mds-label-2); }
-.mds-root[data-theme] .mds-desktop-app.is-projector .mds-account-copy strong { color: var(--mds-label); }
 .mds-root[data-theme] .mds-desktop-app.is-projector .mds-desktop-main { background: var(--mds-ground); }
 .mds-root[data-theme] .mds-desktop-app.is-projector .mds-shell-header .mds-surface-tab { background: transparent; box-shadow: none; border-radius: 0; border-color: transparent; color: var(--mds-label-2); }
 .mds-root[data-theme] .mds-desktop-app.is-projector .mds-shell-header .mds-surface-tab.is-active { border-bottom-color: var(--mds-tint); color: var(--mds-tint); }
-.mds-root .mds-desktop-app.is-presenter-proof .mds-desktop-main { grid-column: 2 / -1; }
 .mds-root .mds-desktop-app.is-presenter-proof .mds-desktop-scroll { padding: 30px; }
 .mds-root .mds-proof-surface {
   background: transparent;
@@ -466,13 +417,11 @@
 .mds-root .mds-recovery-launch-steps li > strong { color: var(--mds-label); }
 .mds-root .mds-recovery-launch-steps li > small { color: var(--mds-label-2); }
 .mds-root .mds-recovery-timeline-heading { font: var(--mds-type-body); }
-.mds-root[data-theme] .mds-desktop-app .mds-recovery-workspace .mds-decision-card-actions .is-primary { background: var(--mds-action); color: var(--mds-on-action); border: 0; box-shadow: none; border-radius: var(--mds-radius-s); }
 .mds-root .mds-recovery-launch-card.is-compact .mds-recovery-launch-steps { padding: 14px 0; }
 .mds-root .mds-recovery-launch-card.is-compact .mds-recovery-launch-steps li { grid-template-columns: minmax(0, 1fr); grid-template-rows: 34px auto; justify-items: center; align-items: start; gap: 10px; text-align: center; }
 .mds-root .mds-recovery-launch-card.is-compact .mds-recovery-launch-steps li::before { top: 17px; }
 .mds-root .mds-recovery-launch-card.is-compact .mds-recovery-launch-steps li > span { width: 34px; height: 34px; }
 .mds-root .mds-recovery-launch-card.is-compact .mds-recovery-launch-steps li > div { gap: 4px; }
-.mds-root .mds-desktop-right.is-continuity { background: var(--mds-surface); border-color: var(--mds-separator); }
 .mds-root .mds-continuity-rail { background: var(--mds-surface); border: 0; padding: 18px; }
 /* The ladder's transcript follows the concierge's message system: sentence-case
    author labels, a soft bubble for the traveler's turn, open full-width replies,
@@ -533,31 +482,22 @@
 .mds-root .mc-discover-list strong { font: var(--mds-type-title-3); font-weight: var(--mds-weight-medium); letter-spacing: var(--mds-tracking-title); }
 .mds-root .mc-discover-list em { font: var(--mds-type-footnote); color: var(--mds-label-2); font-style: normal; }
 @media (min-width: 1241px) {
-  .mds-root .mds-desktop-app:not(.is-sidebar-collapsed) { grid-template-columns: 220px minmax(0, 1fr) var(--mds-right-rail); }
-  .mds-root[data-theme] .mds-desktop-app.is-projector { height: 100dvh; min-height: 0; overflow: hidden; }
-  .mds-root .mds-desktop-main { min-height: 0; }
+  .mds-root[data-theme] .mds-desktop-app.is-projector { overflow: hidden; }
   .mds-root .mds-desktop-scroll { min-height: 0; overscroll-behavior-y: contain; scroll-behavior: auto; overflow-anchor: none; }
   .mds-root .mds-desktop-scroll > * { flex-shrink: 0; }
   .mds-root .mds-view-swap { flex: 0 0 auto; }
-  .mds-root .mds-desktop-right { min-height: 0; overscroll-behavior-y: contain; }
-  .mds-root .mds-desktop-right:not(.is-concierge):not(.is-continuity) { overflow-y: hidden; }
+  .mds-root .mds-desktop-right { overscroll-behavior-y: contain; }
+  .mds-root .mds-desktop-right:not(.is-concierge) { overflow-y: hidden; }
   .mds-root .mds-trace-panel { min-height: 0; }
   .mds-root .mds-traveler-panel { max-height: 45%; }
 }
 /* On tablets, evidence follows the workspace instead of sharing its grid cell. */
 @media (min-width: 861px) and (max-width: 1240px) {
-  .mds-root .mds-desktop-app:not(.is-discovery) { grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: 72px auto auto; height: auto; }
-  .mds-root .mds-desktop-app:not(.is-discovery).is-sidebar-collapsed { grid-template-columns: 76px minmax(0, 1fr); }
   /* The page scrolls past one screen here; the sidebar runs its full length instead of ending mid-page. */
-  .mds-root .mds-desktop-app:not(.is-discovery) .mds-desktop-sidebar { grid-row: 1 / -1; height: auto; min-height: 100dvh; }
-  .mds-root[data-theme] .mds-desktop-app:not(.is-discovery) .mds-desktop-right { grid-column: 2; grid-row: 3 !important; }
   .mds-root .mds-desktop-app:not(.is-discovery) .mds-desktop-main,
   .mds-root .mds-desktop-app:not(.is-discovery) .mds-desktop-scroll { height: auto; overflow: visible; }
 }
 @media (max-width: 860px) {
-  .mds-root .mds-desktop-app .mds-desktop-sidebar .mds-nav-item { display: none; }
-  .mds-root .mds-desktop-app .mds-desktop-sidebar .mds-nav-item:nth-child(2), .mds-root .mds-desktop-app .mds-desktop-sidebar .mds-nav-item:nth-child(3), .mds-root .mds-desktop-app .mds-desktop-sidebar .mds-nav-item:nth-child(4) { display: flex; }
-  .mds-root .mds-desktop-app.is-presenter-proof .mds-desktop-main { grid-column: 1 / -1; }
   .mds-root .mds-desktop-app.is-presenter-proof .mds-desktop-scroll { padding: 24px 18px; }
   .mds-root .mds-proof-head h1 { font: var(--mds-type-large-title); font-weight: var(--mds-weight-medium); line-height: 1.06; letter-spacing: var(--mds-tracking-display); }
   .mds-root .mc-evidence-intro h1 { font: var(--mds-type-large-title); letter-spacing: var(--mds-tracking-display); }
@@ -591,7 +531,7 @@
   line-height: 1.25;
 }
 .mds-root[data-theme] :is(.mds-desktop-main, .mds-desktop-right) :is(button, input, textarea, select) { font-family: var(--mds-font); }
-.mds-root[data-theme] :is(.mds-decision-card-kicker, .mds-decision-card-actions button, .mds-recovery-launch-steps strong, .mds-ladder-nav-copy strong, .mds-proof-tab, .mds-proof-fact-value, .mds-continuity-step-label, .mds-chat-markdown strong) { font-weight: var(--mds-weight-medium); }
+.mds-root[data-theme] :is(.mds-decision-card-kicker, .mds-recovery-launch-steps strong, .mds-ladder-nav-copy strong, .mds-proof-tab, .mds-proof-fact-value, .mds-continuity-step-label, .mds-chat-markdown strong) { font-weight: var(--mds-weight-medium); }
 .mds-root[data-theme] :is(.mds-proof-head h1, .mds-recovery-overview h1, .mc-evidence-intro h1) { font: var(--mds-type-large-title); font-weight: var(--mds-weight-medium); letter-spacing: var(--mds-tracking-display); }
 .mds-root[data-theme] .mc-hold-receipt { display: grid; gap: 16px; padding: 20px; border: 0; border-radius: var(--mds-radius-m); background: var(--mds-surface-2); color: var(--mds-label); font: var(--mds-type-body); }
 .mds-root .mc-hold-receipt header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
@@ -620,7 +560,7 @@
 .mds-root .mc-hold-pending p, .mds-root .mc-hold-proof-note { margin: 6px 0 0; color: var(--mds-label-2); font: var(--mds-type-body); }
 @media (max-width: 600px) { .mds-root .mc-hold-receipt dl { grid-template-columns: minmax(0, 1fr); } }
 
-.mds-root[data-theme] :is(.mds-recommended-plan-title strong, .mds-flight-option-card-title strong, .mds-decision-route strong, .mds-decision-price strong) { font-family: var(--mds-font); font-weight: var(--mds-weight-medium); }
+.mds-root[data-theme] :is( .mds-decision-price strong) { font-family: var(--mds-font); font-weight: var(--mds-weight-medium); }
 
 /* Teaching prompts name their role; color is a supporting cue. */
 .mds-root .is-proof .mds-chat-starter-chip { height: auto; min-height: 82px; overflow: visible; display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; text-align: left; padding: 10px 14px; }

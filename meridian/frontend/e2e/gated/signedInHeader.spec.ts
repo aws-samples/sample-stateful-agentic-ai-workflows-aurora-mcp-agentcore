@@ -23,6 +23,8 @@ function fixtureFor(path: string): object {
   return path.includes('/journeys') ? { journeys: [] } : { products: [] };
 }
 
+const accountButton = (page: Page) => page.locator('.mc-account > summary');
+
 async function signIn(page: Page) {
   await page.route('https://cognito-idp.us-east-1.amazonaws.com/', route => route.fulfill({
     json: { AuthenticationResult: {
@@ -37,51 +39,43 @@ async function signIn(page: Page) {
   await page.getByLabel('Email', { exact: true }).fill('alex@example.test');
   await page.getByLabel('Password', { exact: true }).fill('fixture-only-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('group', { name: 'Account' })).toBeVisible();
+  await expect(accountButton(page)).toBeVisible();
 }
 
-// The header and the sidebar are the app's chrome; the traveler appears there once.
-const headerAvatars = (page: Page) => page.locator(
-  ':is(.mds-shell-header, .mds-desktop-sidebar) .mds-traveler-initials:visible',
-);
+// The traveler appears once in the app's chrome: in the header's account menu.
+const headerAvatars = (page: Page) => page.locator('.mds-shell-header .mds-traveler-initials:visible');
 const BRIEF_BUTTON = { name: 'Open Alex Rivera travel brief', exact: true };
 
-test('the signed-in Concierge header shows the traveler once; the name opens the brief', async ({
-  page,
-}) => {
+test('the signed-in header shows the traveler once; the menu opens the brief', async ({ page }) => {
   await signIn(page);
   await expect(page.getByRole('heading', { name: 'Your concierge', exact: true })).toBeVisible();
   await expect(headerAvatars(page)).toHaveCount(1);
-  const account = page.getByRole('group', { name: 'Account' });
-  await expect(account.getByText('Alex Rivera', { exact: true })).toBeVisible();
-  await account.getByRole('button', BRIEF_BUTTON).click();
+  await expect(accountButton(page).getByText('Alex Rivera', { exact: true })).toBeVisible();
+  await accountButton(page).click();
+  await page.getByRole('group', { name: 'Account' }).getByRole('button', BRIEF_BUTTON).click();
   const brief = page.getByRole('region', { name: 'Travel brief details', exact: true });
   await expect(brief.getByText('Quiet boutique hotels', { exact: true })).toBeVisible();
 });
 
-test('in fullscreen the pill steps aside and the profile button carries the traveler', async ({
-  page,
-}) => {
+test('the menu signs the traveler out, but not from a shared fullscreen stage', async ({ page }) => {
   await signIn(page);
+  await accountButton(page).click();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Present fullscreen' }).click();
   await expect(page.locator('.mds-root')).toHaveAttribute('data-fullscreen', 'true');
-  await expect(page.getByRole('group', { name: 'Account' })).toBeHidden();
   await expect(headerAvatars(page)).toHaveCount(1);
+  await accountButton(page).click();
   await expect(page.getByRole('button', BRIEF_BUTTON)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
 });
 
-test('every other surface shows the traveler once, in the pill, sidebar or not', async ({ page }) => {
+test('every surface shows the traveler once, in the same place', async ({ page }) => {
   await signIn(page);
-  const surfaces = page.getByRole('navigation', {
-    name: 'Meridian capability ladder', exact: true,
-  });
-  const account = page.getByRole('group', { name: 'Account' });
-  const sidebar = page.locator('.mds-desktop-sidebar');
-  const others = ['Capability ladder', 'Recovery desk', 'System evidence', 'Solution briefing'];
-  for (const surface of others) {
+  const surfaces = page.getByRole('navigation', { name: 'Meridian capability ladder', exact: true });
+  for (const surface of ['Capability ladder', 'Recovery desk', 'System evidence', 'Solution briefing']) {
     await surfaces.getByRole('button', { name: new RegExp(`^${surface}`) }).click();
-    if (surface === 'Recovery desk') await expect(sidebar).toBeVisible();
     await expect(headerAvatars(page)).toHaveCount(1);
-    await expect(account.getByText('Alex Rivera', { exact: true })).toBeVisible();
+    await expect(accountButton(page).getByText('Alex Rivera', { exact: true })).toBeVisible();
   }
 });
