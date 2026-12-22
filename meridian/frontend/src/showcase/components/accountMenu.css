@@ -29,4 +29,4 @@
 }
 /* A shared stage never offers to end the presenter's session. */
 .mds-root[data-fullscreen='true'] .mc-account-signout { display: none; }
-@media (max-width: 1360px) { .mc-account-name { display: none; } }
+@media (max-width: 1560px) { .mc-account-name { display: none; } }

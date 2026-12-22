@@ -91,7 +91,7 @@
 .mds-root .mc-display-settings-panel { left: auto; right: 0; }
 
 /* Tabs come before the status label. A lost connection still shows its own notice. */
-@media (max-width: 1240px) {
+@media (max-width: 1400px) {
   .mds-root[data-theme] .mds-shell-status .mds-status-pill {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
@@ -103,12 +103,17 @@
   .mds-root[data-theme] .mds-shell-status { gap: 10px; }
   .mds-root .mc-header-saved > span { display: none; }
 }
+@media (max-width: 1200px) { .mds-root[data-theme] .mds-shell-header .mc-audience-brand > span { display: none; } }
 /* Projector type is larger, so the tabs need the status label's room sooner. */
-@media (max-width: 1500px) {
+@media (max-width: 1700px) {
   .mds-root[data-projector-readability='true'] .mds-shell-status .mds-status-pill {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
-  .mds-root[data-projector-readability='true'] .mds-shell-header .mds-surface-switch { gap: 18px; }
+  .mds-root[data-projector-readability='true'] .mds-shell-header .mds-surface-switch { gap: 16px; }
+  .mds-root[data-projector-readability='true'] .mds-shell-header .mc-audience-brand > span { display: none; }
+  .mds-root[data-projector-readability='true'] .mc-header-saved > span { display: none; }
+  .mds-root[data-projector-readability='true'] .mds-desktop-app > .mds-shell-header { gap: 20px; }
+  .mds-root[data-projector-readability='true'] .mds-shell-status { gap: 6px; }
 }
 @media (min-width: 1051px) and (max-height: 800px) { .mds-root[data-theme] { --mds-header-height: 58px; } }
 /* Narrow screens: the header wraps and the page scrolls as one document. */
@@ -133,7 +138,7 @@
   .mds-root[data-theme] .mds-desktop-app > .mds-shell-header { padding: 10px 92px 0 16px; }
   .mds-root[data-theme] .mds-shell-surface-nav { flex-basis: calc(100% + 76px); margin-right: -76px; }
   .mds-root[data-theme] .mc-audience-brand { gap: 0; }
-  .mds-root[data-theme] .mc-audience-brand > span { font-size: inherit; }
+  .mds-root[data-theme] .mds-shell-header .mc-audience-brand > span { display: block; }
   .mds-root[data-theme] .mc-audience-brand .mds-brand-mark { display: none; }
   .mds-root[data-theme] .mc-account > summary { gap: 2px; }
   .mds-root .mc-presenter-controls { right: 4px; }

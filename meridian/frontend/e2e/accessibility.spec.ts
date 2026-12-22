@@ -38,6 +38,23 @@ test('display settings remain available by keyboard and close with Escape', asyn
   await expect(disclosure).toBeFocused();
 });
 
+// The system font differs by machine: wider on Windows and Linux than on a Mac.
+for (const [width, query] of [
+  [1100, ''], [1280, ''], [1366, ''], [1440, ''],
+  [1280, '&present=1'], [1366, '&present=1'], [1440, '&present=1'], [1600, '&present=1'],
+] as const) {
+  test(`every surface tab fits at ${width}px${query ? ' on a projector' : ''} in a wide font`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mockLiveCatalog(page);
+    await page.goto(`/showcase?view=ladder${query}`);
+    await expect(page.locator('.mds-status-pill')).toContainText('Meridian live');
+    await page.evaluate(() => document.querySelectorAll<HTMLElement>(':root, .mds-root').forEach(
+      el => el.style.setProperty('--mds-font', "Verdana, 'DejaVu Sans', sans-serif")));
+    const nav = page.locator('.mds-shell-surface-nav');
+    await expect.poll(() => nav.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+}
+
 for (const theme of ['light', 'dark']) for (const width of [1920, 1280, 960, 320]) {
   test(`${theme} projector preset at ${width}px: all surfaces retain contrast and reflow`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 1920 ? 1080 : 900 });
