@@ -32,7 +32,8 @@ from pathlib import Path
 try:
     from PIL import Image, ImageFilter
 except ImportError:  # pragma: no cover - guidance beats a traceback
-    sys.exit("Pillow is required: pip install Pillow")
+    sys.exit("Pillow is required and is not an application dependency: install a fixed release of "
+             "it in a separate environment and run this script there")
 
 REPO = Path(__file__).resolve().parents[1]
 CATALOG = REPO / "frontend" / "public" / "travel" / "catalog"

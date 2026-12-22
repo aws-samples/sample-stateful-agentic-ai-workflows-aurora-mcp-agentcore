@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image
+import pytest
 
-from scripts.install_catalog_images import normalise
+# Pillow is a tool for this one script, not an application dependency.
+Image = pytest.importorskip("PIL.Image")
+
+from scripts.install_catalog_images import normalise  # noqa: E402
 
 HEAD = (200, 40, 40)
 BODY = (40, 40, 200)
