@@ -129,6 +129,15 @@ four by moving both CDK projects to `aws-cdk-lib` 2.279.0 with the AgentCore CLI
   nothing, and the runtime contract passes for both Runtimes.
   `tests/test_runtime_dependencies.py` fails when the distro moves: then take its pins and drop these overrides.
 
+## Advisory updates - December 22, 2026
+
+- Frontend development tools: `vite` 7.3.7 to 7.3.8 (GHSA-p4f5-76q4-ffq7, critical), `jsdom` 23.2.0 to
+  29.1.1 so that `parse5` moves to 8.1.1 (GHSA-wp8c-jm64-5g84, high), and `semver` 6.3.1 to 6.3.2
+  (GHSA-rfgr-cjwv-66j6). None of them ships in the built site. `npm audit` reports nothing.
+- `pillow` 13.0.0: CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, medium) is in `ImageMath`. Only
+  `scripts/install_catalog_images.py` uses Pillow, and it never calls `ImageMath`. No release fixes it,
+  so the two main-lock audit lines ignore this one ID. Remove the ignore when a fixed Pillow is out.
+
 ## Audit status - November 7, 2026
 
 - Backend plus Runtime-test lock: no known vulnerabilities reported by `pip_audit`.

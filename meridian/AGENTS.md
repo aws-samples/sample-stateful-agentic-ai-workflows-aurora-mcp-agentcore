@@ -43,8 +43,8 @@ python -m pip install --require-hashes --no-deps -r requirements-runtime-tests.t
 python -m pip install --require-hashes -r examples/langgraph/requirements.txt
 ruff check backend scripts tests examples meridian_agentcore/app meridian_agentcore/agentcore/gateway_targets meridian_agentcore/agentcore/interceptors infra/functions
 python -m pytest -m "not database" tests examples/langgraph/tests
-python -m pip_audit -r requirements.txt
-python -m pip_audit -r requirements.txt -r requirements-runtime-tests.txt
+python -m pip_audit -r requirements.txt --ignore-vuln CVE-2026-137940
+python -m pip_audit -r requirements.txt -r requirements-runtime-tests.txt --ignore-vuln CVE-2026-137940
 python -m pip_audit -r examples/langgraph/requirements.txt
 python -m pip_audit -r requirements-ci.txt
 python scripts/audit_runtime_dependencies.py
