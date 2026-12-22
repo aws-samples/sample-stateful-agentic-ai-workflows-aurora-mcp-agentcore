@@ -82,3 +82,13 @@ test('Concierge leads with remembered context and offers a reviewable recovery w
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(requests).toHaveLength(3);
 });
+
+test('a traveler with no photo gets round initials in the travel context', async ({ page }) => {
+  await page.route(url => url.pathname.startsWith('/api/'), route => route.fulfill({ json: { products: [] } }));
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.goto('/showcase?view=concierge');
+  const initials = page.locator('.mc-studio-person .mds-traveler-initials');
+  await expect(initials).toBeVisible();
+  const box = await initials.boundingBox();
+  expect(box?.width).toBe(box?.height);
+});

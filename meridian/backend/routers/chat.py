@@ -43,6 +43,7 @@ from backend.routers.chat_models import (
 )
 from backend.routers.chat_phases import (
     _is_memory_recall_query,
+    _wants_currency,
     _wants_domain_tool,
     catalog_reply,
     concierge_reply,
@@ -194,7 +195,6 @@ async def sql_search(query: str, limit: int = 5) -> tuple[List[Product], List[Ac
 #   RDS Data API: https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/data-api.html
 # =============================================================================
 
-_CURRENCY_KEYWORDS = ("convert", "in eur", "in euro", "in gbp", "in pounds", "in jpy", "in yen")
 _LOYALTY_KEYWORDS = ("loyalty", "bonvoy", "skymiles", "mileageplus", "united status")
 _PRICE_RANGE_DESTINATIONS = (
     "Tokyo", "Paris", "Bali", "Lisbon", "Porto", "Iceland", "Rome", "Kyoto",
@@ -356,8 +356,9 @@ async def _domain_arguments(q: str) -> tuple:
     route in the same query.
 
     Returns:
-        ``(compare, ids, destination, region, prompts)``; ``prompts`` lists what the traveler
-        must still supply, in route order.
+        ``(ids, destination, region, converts, prompts)``; ``converts`` is whether the query
+        names a USD amount to convert, and ``prompts`` lists what the traveler must still supply,
+        in route order.
 
     Raises:
         DomainInputError: When no route in the query can run, with the first prompt.
@@ -376,13 +377,13 @@ async def _domain_arguments(q: str) -> tuple:
         k in q for k in ("how many", "inventory")
     ) else None
     converts = False
-    if not compare and any(k in q for k in _CURRENCY_KEYWORDS):
+    if not compare and _wants_currency(q):
         converts = _resolved(prompts, lambda: _currency_amount(q)) is not None
     runnable = ids or destination or region or converts or any(
         k in q for k in _LOYALTY_KEYWORDS)
     if prompts and not runnable:
         raise DomainInputError(prompts[0])
-    return compare, ids, destination, region, prompts
+    return ids, destination, region, converts, prompts
 
 
 def _domain_answer(calls: List[Dict[str, Any]], prompts: List[str]) -> Optional[Dict[str, Any]]:
@@ -407,17 +408,16 @@ async def _call_domain_tool(
     q = query.lower()
     calls: List[Dict[str, Any]] = []
     compared_packages: List[Dict[str, Any]] = []
-    compare, ids, destination, region, prompts = await _domain_arguments(q)
+    ids, destination, region, converts, prompts = await _domain_arguments(q)
 
     async with concierge_mcp_session() as cli:
-        if compare:
-            if ids:
-                call = await _timed_tool_call(cli, "compare_packages", {"package_ids": ids})
-                if isinstance(call["result"], list):
-                    compared_packages = call["result"]
-                calls.append(call)
+        if ids:
+            call = await _timed_tool_call(cli, "compare_packages", {"package_ids": ids})
+            if isinstance(call["result"], list):
+                compared_packages = call["result"]
+            calls.append(call)
 
-        if any(k in q for k in _CURRENCY_KEYWORDS) and (not compare or compared_packages):
+        if converts or (compared_packages and _wants_currency(q)):
             calls.append(await _currency_call(cli, q, compared_packages))
 
         if any(k in q for k in _LOYALTY_KEYWORDS):

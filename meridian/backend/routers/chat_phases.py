@@ -28,17 +28,11 @@ CatalogSearch = Callable[..., Awaitable[tuple]]
 
 # Keywords that route a prompt to a meridian-concierge MCP tool other than
 # search_trips (compare these / what's the price range / how many trips do
-# you sell in Europe / convert to EUR / loyalty status).
+# you sell in Europe / loyalty status). Currency has its own whole-word pattern below.
 _DOMAIN_INTENT_KEYWORDS = (
     "compare",
     "comparison",
     "side by side",
-    "in eur",
-    "in euro",
-    "in euros",
-    "in gbp",
-    "in pounds",
-    "convert",
     "loyalty",
     "bonvoy",
     "skymiles",
@@ -49,10 +43,18 @@ _DOMAIN_INTENT_KEYWORDS = (
     "inventory",
 )
 
+# Whole currency words, so "in Europe" is a place and not a request for euros.
+_CURRENCY_INTENT = re.compile(r"\bconvert|\bin (?:eur|euros?|gbp|pounds?|jpy|yen)\b")
+
+
+def _wants_currency(q: str) -> bool:
+    """Whether a lowercased query asks for prices in another currency."""
+    return bool(_CURRENCY_INTENT.search(q))
+
 
 def _wants_domain_tool(query: str) -> bool:
     q = query.lower()
-    return any(k in q for k in _DOMAIN_INTENT_KEYWORDS)
+    return _wants_currency(q) or any(k in q for k in _DOMAIN_INTENT_KEYWORDS)
 
 
 def _is_semantic_intent_query(query: str) -> bool:

@@ -157,6 +157,33 @@ describe('a price that changed after it was shown', () => {
   });
 });
 
+describe('a reload after a price change that was not approved', () => {
+  const RECONCILE = /still needs reconciliation/;
+
+  it('says nothing, because the refusal proved that no hold was placed', async () => {
+    vi.mocked(processOrder).mockRejectedValueOnce(
+      new QuoteReviewRequired('The price changed.', 'price_changed', terms('5 nights', 260000)));
+    const first = await mounted();
+    await act(async () => { await first.result.current.holdTrip(tokyo, terms('5 nights')); });
+    first.unmount();
+    const { result } = await mounted();
+    await waitFor(() => expect(readHold).toHaveBeenCalled());
+    expect(result.current.error).toBeNull();
+  });
+
+  it('still warns when the approved request then lost its reply', async () => {
+    vi.mocked(processOrder)
+      .mockRejectedValueOnce(new QuoteReviewRequired('The price changed.', 'price_changed', terms('5 nights', 260000)))
+      .mockRejectedValueOnce(new TypeError('Response lost after commit'));
+    const first = await mounted();
+    await act(async () => { await first.result.current.holdTrip(tokyo, terms('5 nights')); });
+    await act(async () => { await first.result.current.holdTrip(tokyo, terms('5 nights', 260000)); });
+    first.unmount();
+    const { result } = await mounted();
+    await waitFor(() => expect(result.current.error).toMatch(RECONCILE));
+  });
+});
+
 describe('a lost reply', () => {
   it('is retried with the original quote even when the catalog price moved', async () => {
     vi.mocked(processOrder)

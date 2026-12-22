@@ -119,11 +119,13 @@ def execute_confirmed_hold(hooks, call_tool, hold_target: dict, tool_name: str =
         return cancelled
     if hooks.hold:
         hold = hooks.hold
+        # A replayed hold reports no place count.
+        remaining = hold.get("seatsRemaining")
+        places = "" if remaining is None else f", {remaining} places remaining"
         return (
             f"Hold {hold.get('bookingId')} is {hold.get('status')} for {hold.get('packageId')} "
             f"({hold.get('duration')}, {hold.get('travelers')} traveler(s)), total "
-            f"${hold.get('totalAmount')}, expires {hold.get('expiresAt')}, "
-            f"{hold.get('seatsRemaining')} places remaining."
+            f"${hold.get('totalAmount')}, expires {hold.get('expiresAt')}{places}."
         )
     return _unreported_write(event, "hold")
 

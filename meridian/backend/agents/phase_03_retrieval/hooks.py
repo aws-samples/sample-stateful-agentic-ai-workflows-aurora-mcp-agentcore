@@ -97,6 +97,10 @@ def _summary(rows: List[dict], payload: Any) -> str:
     return "result returned"
 
 
+# What a card shows that ``compare_packages`` does not return.
+CARD_FIELDS = ("image_url", "description", "availability", "highlights")
+
+
 class RetrievalTraceHooks(HookProvider):
     """One span before and one after every tool call; remembers the latest packages.
 
@@ -170,6 +174,12 @@ class RetrievalTraceHooks(HookProvider):
                 "toolUseId": event.tool_use["toolUseId"], "status": "success",
                 "content": [{"text": json.dumps({"error": TOOL_FAILED, "tool": name})}]}
 
+    def _filled(self, rows: List[dict]) -> List[dict]:
+        """Compared rows with the card fields that only an earlier search of the turn read."""
+        known = {row["package_id"]: row for row in self.packages}
+        return [{**{key: known[row["package_id"]].get(key) for key in CARD_FIELDS}, **row}
+                if row["package_id"] in known else row for row in rows]
+
     def after(self, event: AfterToolCallEvent) -> None:
         name = bare_tool_name(event.tool_use["name"])
         arguments = json.dumps(event.tool_use.get("input") or {}, ensure_ascii=False, default=str)
@@ -186,7 +196,7 @@ class RetrievalTraceHooks(HookProvider):
             return
         rows = package_rows(name, payload)
         if rows:
-            self.packages = rows
+            self.packages = self._filled(rows) if name == "compare_packages" else rows
         self.spans.append(self._span(
             "tool_call", f"Tool result: {name}", _summary(rows, payload),
             _Call(name, arguments, elapsed), "ok"))

@@ -98,6 +98,9 @@ async def _resolve_named_package(
     return _rank_named_package_matches(rows or [], query_lower, terms)
 
 
+# The catalog ID shape that the comparison route also reads, such as CTY-002.
+PACKAGE_ID = re.compile(r"\b[a-z]{2,8}-\d{3}\b", re.IGNORECASE)
+
 # The name search is a substring match (``LIKE %term%``), so a one- or two-letter token such as
 # "on" or "to" matches inside unrelated names ("Kyoto Ryokan & Onsen").
 MIN_TERM_LENGTH = 3
@@ -250,6 +253,8 @@ async def retrieval_availability_search(
     ))
 
     query_lower = query.lower()
+    named = PACKAGE_ID.search(query)
+    exact_id = package_id or (named.group().upper() if named else None)
 
     exact_sql = """
         SELECT package_id, name, operator, price_per_person, description,
@@ -263,9 +268,9 @@ async def retrieval_availability_search(
     search_terms = _search_terms(query_lower)
 
     search_started = clock()
-    if package_id:
-        results = await db.execute(exact_sql, (package_id,))
-    else:
+    results = await db.execute(exact_sql, (exact_id,)) if exact_id else []
+    # An ID-shaped word may be something else, such as a flight number beside a trip's name.
+    if not results and not package_id:
         results = await _resolve_named_package(db, query_lower, search_terms)
     search_time = elapsed_ms(search_started)
 

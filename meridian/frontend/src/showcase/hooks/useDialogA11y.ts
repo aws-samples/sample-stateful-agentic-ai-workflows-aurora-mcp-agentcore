@@ -3,6 +3,10 @@ import { useEffect, useRef } from 'react';
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+// Open dialogs, oldest first. Only the last one answers the keyboard.
+const openDialogs: object[] = [];
+let pageOverflow = '';
+
 export function useDialogA11y(open: boolean, onClose: () => void) {
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
@@ -14,7 +18,9 @@ export function useDialogA11y(open: boolean, onClose: () => void) {
     const previousFocus = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
-    const previousOverflow = document.body.style.overflow;
+    const entry = {};
+    if (!openDialogs.length) pageOverflow = document.body.style.overflow;
+    openDialogs.push(entry);
     document.body.style.overflow = 'hidden';
 
     const focusables = dialog
@@ -23,6 +29,7 @@ export function useDialogA11y(open: boolean, onClose: () => void) {
     (focusables[0] ?? dialog)?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (openDialogs[openDialogs.length - 1] !== entry) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         closeRef.current();
@@ -54,7 +61,8 @@ export function useDialogA11y(open: boolean, onClose: () => void) {
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = previousOverflow;
+      openDialogs.splice(openDialogs.indexOf(entry), 1);
+      if (!openDialogs.length) document.body.style.overflow = pageOverflow;
       // Opening details can also change surfaces and remove the trigger.
       // Return to the persistent workspace when that button no longer exists.
       const target = previousFocus?.isConnected && previousFocus !== document.body

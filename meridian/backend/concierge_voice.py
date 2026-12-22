@@ -21,7 +21,7 @@ _OPENERS = (
 _BOUNDARY = r"(^|(?<=[.!?])\s+|\n+)"
 _PREFIX = re.compile(
     _BOUNDARY + r"(?:\*\*|__)?(?:" + "|".join(re.escape(word) for word in _OPENERS)
-    + r")(?:\*\*|__)?[ \t]*(?:[!.,:;…]+|[—–-])(?:\*\*|__)?[ \t]*", re.IGNORECASE,
+    + r")(?:\*\*|__)?[ \t]*(?:[!.,:;…]+|[—–]|-(?!\w))(?:\*\*|__)?[ \t]*", re.IGNORECASE,
 )
 _START = re.compile(_BOUNDARY)
 

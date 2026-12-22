@@ -155,10 +155,13 @@ export function DesktopMeridianApp({
   }, [readingBack, journey.document, journey.loading, settleWorkflow]);
   const restoredJourney = useRef<typeof journey.document>(null);
   useEffect(() => {
-    if (!isRecoveryView || !journey.document || (restoredJourney.current === journey.document && !state.error)) return;
+    // Only an unresolved run is replayed over its error. Any other error, such as a failed hold,
+    // stays on screen with the trip the traveler chose.
+    const runUnresolved = state.workflowUnresolved && Boolean(state.error);
+    if (!isRecoveryView || !journey.document || (restoredJourney.current === journey.document && !runUnresolved)) return;
     // A worker that still holds its lease will finish the run; replaying now would offer Resume again.
     if (workflowStillRunning(journey.document)) return;
-    if (!state.isLoading && (runPhase !== 5 || state.conversationId !== journey.document.active_thread_id || state.error)) {
+    if (!state.isLoading && (runPhase !== 5 || state.conversationId !== journey.document.active_thread_id || runUnresolved)) {
       restoredJourney.current = journey.document;
       state.restoreJourney(journey.document);
     }

@@ -33,6 +33,17 @@ from backend.search_utils import parse_price_ceiling, parse_search_query
         ("Tokyo trips Up To 3k", 3000.0),
         ("a villa for no less than 3 nights, at most $2,000", 2000.0),
         ("under 150 per night", 150.0),
+        ("Tokyo trips under US$2,000", 2000.0),
+        ("Tokyo trips under US $2,000", 2000.0),
+        ("Tokyo trips under USD 2000", 2000.0),
+        ("Tokyo trips under USD 90", 90.0),
+        ("Tokyo trips under $3 000", 3000.0),
+        ("Tokyo trips under $2 grand", 2000.0),
+        ("Tokyo trips under 2 grand", 2000.0),
+        ("Tokyo trips under $3 thousand", 3000.0),
+        ("Tokyo trips under $1.5 million", 1500000.0),
+        ("within $2026", 2026.0),
+        ("under 2026", 2026.0),
     ],
 )
 def test_supported_money_formats_parse_to_the_intended_ceiling(query, ceiling):
@@ -63,6 +74,8 @@ def test_supported_money_formats_parse_to_the_intended_ceiling(query, ceiling):
         "more than $3,000",
         "over $3,000",
         "over 3000",
+        "a beach trip within 2026",
+        "a trip within 2027 please",
     ],
 )
 def test_no_ceiling_without_an_unambiguous_amount(query):

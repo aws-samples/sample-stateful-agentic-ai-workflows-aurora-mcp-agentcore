@@ -167,7 +167,7 @@
 .mds-root .is-discovery .mc-studio-context-values { display: grid; grid-template-columns: 1.25fr .75fr 1fr 1.1fr; gap: 10px; align-items: stretch; }
 .mds-root .is-discovery .mc-studio-context-values > span { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; text-align: center; color: var(--mds-label-2); font: var(--mds-type-footnote); }
 .mds-root .is-discovery .mc-studio-context-values > span + span { border-left: 1px solid var(--mds-separator); }
-.mds-root .is-discovery .mc-studio-context-values img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; object-position: center 25%; }
+.mds-root .is-discovery .mc-studio-context-values :is(img, .mds-traveler-initials) { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; object-position: center 25%; }
 .mds-root .is-discovery .mc-studio-context-values .mc-studio-person { align-items: start; color: var(--mds-label); }
 .mds-root .is-discovery .mc-studio-saved { min-height: 36px; padding: 6px 0; font: var(--mds-type-footnote); }
 .mds-root .is-discovery .mc-studio-compose { padding-top: 12px; flex: 0 0 auto; }

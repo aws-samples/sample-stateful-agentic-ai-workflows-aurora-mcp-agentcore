@@ -81,7 +81,7 @@ describe('the recovery desk replays a saved step only when no worker holds the j
   const renderWithError = (restoreJourney = vi.fn()) => {
     const state = makeState({
       selectedPhase: 5, lastRequestPhase: 5, conversationId: THREAD, awaitingWorkflow: true,
-      isLoading: false, error: 'The workflow is still running.', restoreJourney,
+      workflowUnresolved: true, isLoading: false, error: 'The workflow is still running.', restoreJourney,
       settleWorkflow: vi.fn(),
     });
     render(<DesktopMeridianApp state={state} theme="dark" onToggleTheme={vi.fn()} />);
@@ -94,6 +94,29 @@ describe('the recovery desk replays a saved step only when no worker holds the j
     await act(async () => { await vi.advanceTimersByTimeAsync(JOURNEY_POLL_MS * 2 + 50); });
     expect(reads()).toBeGreaterThanOrEqual(2);
     expect(restore).not.toHaveBeenCalled();
+  });
+
+  it('keeps a failed hold on screen instead of replaying the saved step over it', async () => {
+    current = journey('running', '2026-10-28T11:59:00Z');
+    const restoreJourney = vi.fn();
+    render(<DesktopMeridianApp theme="dark" onToggleTheme={vi.fn()} state={makeState({
+      selectedPhase: 5, lastRequestPhase: 5, conversationId: THREAD, awaitingWorkflow: false,
+      isLoading: false, error: 'We could not confirm whether the hold was placed.', restoreJourney,
+    })} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(JOURNEY_POLL_MS * 2 + 50); });
+    expect(reads()).toBeGreaterThanOrEqual(1);
+    expect(restoreJourney).not.toHaveBeenCalled();
+  });
+
+  it('still restores after the page has stopped polling an unresolved run', async () => {
+    current = journey('running', '2026-10-28T11:59:00Z');
+    const restoreJourney = vi.fn();
+    render(<DesktopMeridianApp theme="dark" onToggleTheme={vi.fn()} state={makeState({
+      selectedPhase: 5, lastRequestPhase: 5, conversationId: THREAD, awaitingWorkflow: false,
+      workflowUnresolved: true, isLoading: false, error: 'It may still be running.', restoreJourney,
+    })} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(JOURNEY_POLL_MS + 50); });
+    expect(restoreJourney).toHaveBeenCalledWith(expect.objectContaining({ journey_id: 'jrn_1' }));
   });
 
   it('restores on an error once the lease has lapsed', async () => {

@@ -191,6 +191,7 @@ def test_the_ownership_lookup_opens_no_scoped_session_of_its_own(monkeypatch):
 @pytest.mark.parametrize("key", ["budget_cap", "Budget", "per_person_range"])
 @pytest.mark.parametrize("value", [
     "flexible", "$75 or $5000", "$75 per traveler, $3200 total", "75 for 3 kids",
+    "$6,000 for 2 travelers",
     "\u20ac500", "500 CAD", "$0", "500000 yen", "3000 baht", ".5k", "9" * 310,
 ])
 def test_a_budget_that_is_not_one_amount_or_range_is_refused_with_a_dollar_prompt(
@@ -220,7 +221,7 @@ def test_a_budget_that_is_not_one_amount_or_range_is_refused_with_a_dollar_promp
 
 @pytest.mark.parametrize("value", [
     "$75", "$3,200", "Prefers $2k-3.5k per person", "US$75", "75 USD", "75", "around 3k",
-    "3000 per person", "2000-3500", "USD3000", "$75 for 3 kids",
+    "3000 per person", "2000-3500", "USD3000", "$75 each for 3 kids",
 ])
 def test_a_budget_with_a_dollar_amount_is_saved_as_typed(monkeypatch, value):
     saved = []

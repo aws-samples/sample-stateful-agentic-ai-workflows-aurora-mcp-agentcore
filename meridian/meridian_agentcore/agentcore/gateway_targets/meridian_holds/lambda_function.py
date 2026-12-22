@@ -148,8 +148,11 @@ TAIL = re.compile(
     re.I | re.ASCII,
 )
 PARTY_COUNT = re.compile(
-    r"(?:, ?| (?:for )?)[1-9][0-9]* (?:kids?|adults?|people|children|travell?ers?)\.?$", re.I
+    r"(?:, ?| (?:for )?)(?P<count>[1-9][0-9]*) "
+    r"(?:kids?|adults?|people|children|travell?ers?)\.?$",
+    re.I,
 )
+PER_PERSON = re.compile(r"(?:\bper |\ba |/ ?)(?:person|travell?er|adult)\b|\beach\b|\bpp\b", re.I)
 MAX_BUDGET_USD = 10_000_000
 DEFAULT_BUDGET_ENV = "MERIDIAN_DEFAULT_BUDGET_CEILING_CENTS"
 DEFAULT_BUDGET_CENTS = 400000
@@ -551,9 +554,14 @@ def _amount(match: re.Match) -> float:
 
 
 def _budget_text(text: str) -> str:
-    """A trailing party count is distinct from a marked per-traveler amount."""
+    """The text without its trailing party count; empty when the amount may be a party total."""
     text = " ".join(text.split())
-    return PARTY_COUNT.sub("", text) if "$" in text or "usd" in text.lower() else text
+    if "$" not in text and "usd" not in text.lower():
+        return text
+    party = PARTY_COUNT.search(text)
+    if party and int(party["count"]) > 1 and not PER_PERSON.search(text):
+        return ""  # it may be the party's total, which must never be multiplied by the party
+    return PARTY_COUNT.sub("", text)
 
 
 def _valid_intro(intro: str, first: re.Match) -> bool:

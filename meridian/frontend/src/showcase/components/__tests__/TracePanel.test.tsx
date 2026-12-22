@@ -29,6 +29,7 @@ function makeState(overrides: Partial<MeridianShowcaseState> = {}): MeridianShow
     travelersCount: 1,
     restoreJourney: vi.fn(),
     awaitingWorkflow: false,
+    workflowUnresolved: false,
     settleWorkflow: vi.fn(),
     selectedPhase: 1,
     lastRequestPhase: null,

@@ -13,6 +13,7 @@ export function makeState(
     travelersCount: overrides.chatFilters?.travelers || 2,
     restoreJourney: vi.fn(),
     awaitingWorkflow: false,
+    workflowUnresolved: false,
     settleWorkflow: vi.fn(),
     selectedPhase: 1,
     lastRequestPhase: null,

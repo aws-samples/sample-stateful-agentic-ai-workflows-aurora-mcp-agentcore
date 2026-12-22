@@ -85,3 +85,15 @@ def test_tone_guard_never_releases_a_partial_stock_opener():
     assert stream.feed("eat results") == ""
     assert stream.feed("! ") == ""
     assert stream.feed("Tokyo fits your saved preference.") == "Tokyo fits your saved preference."
+
+
+@pytest.mark.parametrize("raw", [
+    "Great-value pick: Lisbon.", "Sure-footed hikers like Iceland.", "Amazing-looking ryokan.",
+])
+def test_a_hyphenated_first_word_is_not_a_stock_opener(raw):
+    _assert_stream_matches(raw, raw)
+
+
+def test_a_spaced_or_trailing_hyphen_still_ends_a_stock_opener():
+    _assert_stream_matches("Great - Tokyo fits.", "Tokyo fits.")
+    _assert_stream_matches("Great- Tokyo fits.", "Tokyo fits.")

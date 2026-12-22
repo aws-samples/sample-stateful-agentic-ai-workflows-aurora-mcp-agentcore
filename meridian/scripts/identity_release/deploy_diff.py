@@ -383,6 +383,14 @@ def _removal_findings(changes: list[Change], stage: str, mode: str,
     return found
 
 
+def _replaced_findings(changes: list[Change]) -> list[str]:
+    """Each updated resource the plan may replace: that deletes the deployed one and its data."""
+    return [f"the plan can replace {c.type} ({c.rest}); that deletes the deployed resource, "
+            "and no stage allows it: find the property marked as causing a replacement in the plan "
+            "and undo its change"
+            for c in changes if c.kind == "~" and c.rest.endswith((" replace", " may be replaced"))]
+
+
 def plan_findings(code: int, output: str, argv: Sequence[str], *, stage: str, mode: str,
                   replacing: bool, known: Sequence[str] = ()) -> list[str]:
     """Findings for a finished diff run at ``stage``; a diff that failed cannot clear the deploy.
@@ -405,4 +413,5 @@ def plan_findings(code: int, output: str, argv: Sequence[str], *, stage: str, mo
         found += _replacement_findings(gateways, mode, replacing, shown)
     else:
         found += _later_findings(gateways) + _expected_findings(changes, stage)
-    return found + _removal_findings(changes, stage, mode, replacing)
+    return (found + _replaced_findings(changes)
+            + _removal_findings(changes, stage, mode, replacing))

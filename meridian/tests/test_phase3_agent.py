@@ -872,3 +872,23 @@ def test_the_turn_limit_ends_before_the_browser_and_cloudfront_give_up():
                              r"readTimeout: Duration\.seconds\((\d+)\)")
 
     assert phase3.TURN_TIMEOUT_SECONDS < min(browser, cloudfront)
+
+
+def test_a_compare_after_a_search_keeps_what_the_search_read(world, monkeypatch):
+    pool, _ = world
+    found = {**HYBRID_RESULT["packages"][0], "package_id": "CTY-019", "image_url": "/kyoto.jpg",
+             "availability": {"7 nights": 4}, "price_per_person": 12.0, "rank_delta": 3}
+
+    async def hybrid(query, limit=5):
+        return {**HYBRID_RESULT, "packages": [*HYBRID_RESULT["packages"], found]}, []
+
+    monkeypatch.setattr(catalog_tools, "hybrid_trip_search_with_spans", hybrid)
+    model = ScriptedModel([
+        tool_turn("hybrid_trip_search", {"query": "Asia", "limit": 5}),
+        tool_turn("compare_packages", {"package_ids": ["CTY-019"]}, "t2"),
+        {"kind": "text", "text": "Kyoto only."},
+    ])
+    [card] = run(model, pool).products
+    assert (card.product_id, card.name, card.price) == ("CTY-019", "Kyoto", 10.0)
+    assert card.image_url == "/kyoto.jpg" and card.availability == {"7 nights": 4}
+    assert card.rank_delta is None

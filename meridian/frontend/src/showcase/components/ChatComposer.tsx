@@ -17,6 +17,7 @@ import {
 import type { ChatFilters } from '../hooks/useMeridianShowcase';
 import type { MeridianShowcaseState } from '../hooks/useMeridianShowcase';
 import { ladderStarters } from '../lib/ladderStarters';
+import { localToday } from '../lib/localDate';
 import { recoveryLaunch } from '../lib/recoveryLaunch';
 import { PHASE_QUERY_BOUNDARIES, SHOWCASE_PHASES, showcasePromptLabel } from '../lib/showcaseAdapters';
 
@@ -423,7 +424,7 @@ function DatesChip({
           <input
             type="date"
             value={filters.startDate ?? ''}
-            min={todayISO()}
+            min={localToday()}
             onChange={(e) => {
               const v = e.target.value || null;
               const fixedEnd =
@@ -437,7 +438,7 @@ function DatesChip({
           <input
             type="date"
             value={filters.endDate ?? ''}
-            min={filters.startDate ?? todayISO()}
+            min={filters.startDate ?? localToday()}
             onChange={(e) => onChange(filters.startDate, e.target.value || null)}
           />
         </label>
@@ -568,10 +569,6 @@ function ChipPopoverShell({
 }
 
 // ----------------------------- Helpers -----------------------------
-
-function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function formatShort(iso: string): string {
   const [, m, d] = iso.split('-');

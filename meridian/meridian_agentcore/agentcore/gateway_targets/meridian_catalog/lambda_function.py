@@ -41,6 +41,9 @@ BEDROCK_CONFIG = Config(
 DETAIL_CHARS = 120
 MAX_DOCUMENT_CHARS = 2048
 MAX_COMPARE = 4
+# "within 2026" names a year, not a budget.
+WITHIN_A_YEAR = re.compile(r"within\s*20[2-9]\d\b", re.IGNORECASE)
+MULTIPLIERS = {"million": 1_000_000}
 MIN_PLAIN_PRICE = 100
 # A bare number followed by one of these words is a count or a distance, not a price.
 COUNT_UNITS = frozenset((
@@ -112,7 +115,8 @@ UNSUPPORTED_CURRENCY = "unsupported_currency"
 PRICE_CEILING = re.compile(
     r"(?<!\bno\s)(?<!\bnot\s)"
     r"(?:\b(?:under|below|less than|up to|at most|no more than|not more than|within)|<)"
-    r"\s*(\$)?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s*(k)\b)?(?:\s*([a-z]+))?",
+    r"\s*((?:us\s?)?\$|usd\b)?\s*(\d{1,3}(?:,\d{3})+|\d{1,3}(?: \d{3})+\b|\d+)(\.\d+)?"
+    r"(?:\s*(k|thousand|grand|million)\b)?(?:\s*([a-z]+))?",
     re.IGNORECASE,
 )
 
@@ -210,18 +214,23 @@ def _clamp_limit(value: Any) -> int:
         raise ToolInputError("limit must be a whole number") from error
 
 
+def _amount_named(match: re.Match) -> float | None:
+    """The dollars one match names, or None when it is a count, a distance or a year."""
+    dollar, whole, fraction, multiplier, word = match.groups()
+    if not dollar and (word or "").lower() in COUNT_UNITS:
+        return None
+    value = float(re.sub("[, ]", "", whole) + (fraction or ""))
+    if multiplier:
+        return value * MULTIPLIERS.get(multiplier.lower(), 1000)
+    if dollar:
+        return value
+    return value if value >= MIN_PLAIN_PRICE and not WITHIN_A_YEAR.match(match.group()) else None
+
+
 def parse_price_ceiling(query: str) -> float | None:
     """The budget ceiling a prompt names, in dollars, or None (port of backend.search_utils)."""
-    for match in PRICE_CEILING.finditer(query):
-        dollar, whole, fraction, thousands, word = match.groups()
-        if not dollar and word and word.lower() in COUNT_UNITS:
-            continue
-        value = float(whole.replace(",", "") + (fraction or ""))
-        if thousands:
-            return value * 1000
-        if dollar or value >= MIN_PLAIN_PRICE:
-            return value
-    return None
+    amounts = map(_amount_named, PRICE_CEILING.finditer(query))
+    return next((amount for amount in amounts if amount is not None), None)
 
 
 def candidate_limit(limit: int) -> int:

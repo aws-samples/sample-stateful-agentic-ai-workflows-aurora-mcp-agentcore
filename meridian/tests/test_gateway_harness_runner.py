@@ -425,6 +425,20 @@ def test_leftovers_are_reported_with_a_distinct_exit_code(tmp_path, capsys):
     assert "TEARDOWN INCOMPLETE" in capsys.readouterr().out
 
 
+def test_leftovers_keep_their_exit_code_after_an_unexpected_error(tmp_path, monkeypatch, capsys):
+    world = World()
+    world.lambda_.answers["delete_function"] = lambda **kw: (_ for _ in ()).throw(
+        client_error("AccessDeniedException"))
+
+    def fail(*_args):
+        raise OSError(f"disk full in {ACCOUNT}")
+
+    monkeypatch.setattr(runner, "_save_events", fail)
+    assert runner.run_live(ENV, TEMPLATE, tmp_path, world.deps()) == runner.EXIT_LEFTOVERS
+    out = capsys.readouterr().out
+    assert "FAILED: OSError: disk full in <acct>" in out and "TEARDOWN INCOMPLETE" in out
+
+
 # ------------------------------------------------------ teardown from ledger
 
 

@@ -485,7 +485,7 @@ def main(argv: list[str] | None = None, environ: dict[str, str] | None = None) -
     if not args.apply:
         print_plan(plan, base)
         return EXIT_OK
-    require_token_safe_url(base, always=args.hosted)
+    require_token_safe_url(base, always=args.hosted or bool(warm_demo.shared_token_header()))
     headers = warm_demo.request_headers(args.hosted, args.as_user)
     recorder = Recorder(args.max_error_rate, args.max_streak)
     run = run_load(plan, make_sender(base, headers), recorder)

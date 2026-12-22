@@ -53,3 +53,35 @@ async def test_short_words_do_not_match_package_names(query, expected):
 ])
 def test_search_terms_drop_short_words_and_stopwords(query, terms):
     assert availability._search_terms(query.lower()) == terms
+
+
+@pytest.mark.parametrize("query", ["Is CTY-002 still available?", "places left on cty-002"])
+async def test_a_package_id_in_the_question_is_looked_up_exactly(monkeypatch, query):
+    asked = []
+
+    class ExactDb:
+        async def execute(self, sql, params=()):
+            asked.append((" ".join(sql.split()), params))
+            return [{"package_id": params[0]}]
+
+    monkeypatch.setattr(availability, "get_rds_data_client", ExactDb)
+    monkeypatch.setattr(availability, "_availability_reply", lambda row, _activities: row)
+    assert await availability.retrieval_availability_search(query) == {"package_id": "CTY-002"}
+    assert [params for _sql, params in asked] == [("CTY-002",)]
+    assert "WHERE package_id = %s" in asked[0][0]
+
+
+async def test_an_id_the_catalog_does_not_hold_falls_back_to_the_name(monkeypatch):
+    class FlightDb(LikeDb):
+        async def execute(self, sql, params=()):
+            if "WHERE package_id = %s" in " ".join(sql.split()):
+                return []
+            return await super().execute(sql, params)
+
+    db = FlightDb()
+    seen = []
+    monkeypatch.setattr(availability, "get_rds_data_client", lambda: db)
+    monkeypatch.setattr(availability, "_availability_reply",
+                        lambda row, activities: seen.append(row["package_id"]))
+    await availability.retrieval_availability_search("NH-203 to the tokyo indie walk, still open?")
+    assert seen == ["TKY-001"]

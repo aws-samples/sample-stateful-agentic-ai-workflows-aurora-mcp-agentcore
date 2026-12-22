@@ -500,3 +500,11 @@ def test_the_streak_help_and_abort_message_name_bad_replies():
 
     assert "bad reply" in recorder.abort_reason
     assert "bad-replyfailures" in help_text
+
+
+def test_the_shared_token_is_never_sent_over_plain_http(monkeypatch, no_traffic):
+    monkeypatch.setenv("MERIDIAN_API_TOKEN", "not-a-real-token")
+    monkeypatch.setenv("MERIDIAN_AGENTCORE_AUTH", "iam")
+    with pytest.raises(SystemExit, match="Refusing to send a credential"):
+        load_test.main(["--base-url", "http://remote.example", "--scenario", "catalog", *LIVE],
+                       environ={})

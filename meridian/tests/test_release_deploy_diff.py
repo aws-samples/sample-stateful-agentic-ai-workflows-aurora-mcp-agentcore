@@ -948,3 +948,12 @@ def test_the_real_migration_plan_is_refused_without_the_successor_policy():
 
     assert any("Mcp/GatewayMeridianAuroraJwt/Role/DefaultPolicy" in line
                and "the plan deletes" in line for line in found)
+
+
+@pytest.mark.parametrize("impact", ["replace", "may be replaced"])
+@pytest.mark.parametrize("resource_type", ["AWS::BedrockAgentCore::Memory", deploy_diff.RUNTIME_TYPE])
+def test_a_plan_that_replaces_a_resource_is_refused_like_a_removal(resource_type, impact):
+    replaced = (f"[~] {resource_type} Application/Example/Resource Example12 {impact}\n"
+                " \u2514\u2500 [~] Name (requires replacement)\n")
+    found = complete(ansi(replaced), fx.CONCIERGE)
+    assert len(found) == 1 and "replace" in found[0] and resource_type in found[0]

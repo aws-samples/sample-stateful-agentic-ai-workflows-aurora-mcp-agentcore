@@ -289,6 +289,7 @@ describe('a recovery the page stopped waiting for', () => {
     expect(result.current.awaitingWorkflow).toBe(true);
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
     expect(result.current.awaitingWorkflow).toBe(false);
+    expect(result.current.workflowUnresolved).toBe(true);
   });
 
   it('stops reading once the saved recovery is applied', async () => {

@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from backend.routers import chat
+from backend.routers.chat_phases import _wants_domain_tool
 
 
 @pytest.fixture
@@ -104,3 +105,33 @@ async def test_a_currency_sign_with_no_digits_asks_for_a_usd_amount(client, quer
     assert "Please supply a USD amount" in reply
     assert not answered
     client.call.assert_not_awaited()
+
+
+async def test_a_prompt_about_europe_does_not_ask_for_a_currency_amount(client):
+    await chat._call_domain_tool("How many trips do you sell in Europe?", traveler_id="traveler")
+    client.call.assert_awaited_once_with("region_inventory", {"region": "Europe"})
+
+
+async def test_a_europe_search_is_not_a_conversion(client):
+    assert await chat._call_domain_tool("City trips in Europe", traveler_id="traveler") is None
+    client.call.assert_not_awaited()
+
+
+@pytest.mark.parametrize("query", ["City trips in Europe", "Walks in European capitals"])
+def test_europe_prompts_stay_on_the_catalog_search(query):
+    assert not _wants_domain_tool(query)
+
+
+@pytest.mark.parametrize("query", [
+    "Show $900 in EUR", "Show $900 in euros", "$900 in yen", "$900 in JPY", "Converting $900",
+])
+def test_currency_prompts_still_need_the_domain_tools(query):
+    assert _wants_domain_tool(query)
+
+
+async def test_a_missing_amount_blocks_only_the_conversion(client):
+    _rows, reply, answered = await chat._concierge_mcp_turn(
+        "How many trips in Asia? Convert to yen", "traveler", [], [])
+    client.call.assert_awaited_once_with("region_inventory", {"region": "Asia"})
+    assert answered
+    assert "Please supply a USD amount" in reply

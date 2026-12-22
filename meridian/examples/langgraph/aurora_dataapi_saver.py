@@ -175,17 +175,31 @@ class AuroraDataApiSaver(BaseCheckpointSaver):
     async def _write_blob(
         self, thread_id: str, ns: str, channel: str, version: str, value: Any
     ) -> None:
-        """Write one channel value, appending beyond the first window."""
+        """Write one channel value, appending beyond the first window.
+
+        A value with appends is written in one transaction. The client repeats a call made
+        outside a transaction when its reply is unclear, and a repeated append would store the
+        segment twice.
+        """
         blob_type, payload = self.serde.dumps_typed(value)
         segments = split_for_write(payload)
-        await self.client.execute(
-            UPSERT_BLOB_SQL,
-            (thread_id, ns, channel, version, blob_type, segments[0]),
-        )
-        for segment in segments[1:]:
-            await self.client.execute(
-                APPEND_BLOB_SQL, (segment, thread_id, ns, channel, version)
-            )
+        row = (thread_id, ns, channel, version, blob_type, segments[0])
+        if len(segments) == 1:
+            await self.client.execute(UPSERT_BLOB_SQL, row)
+            return
+        transaction_id = self.client.begin_transaction()
+        try:
+            await self.client.execute(UPSERT_BLOB_SQL, row, transaction_id=transaction_id)
+            for segment in segments[1:]:
+                await self.client.execute(
+                    APPEND_BLOB_SQL, (segment, thread_id, ns, channel, version),
+                    transaction_id=transaction_id,
+                )
+            self.client.commit_transaction(transaction_id)
+        except BaseException:
+            # A cancelled write must release its row lock too.
+            self.client.rollback_transaction(transaction_id)
+            raise
 
     async def _read_blob(
         self, thread_id: str, ns: str, channel: str, version: str

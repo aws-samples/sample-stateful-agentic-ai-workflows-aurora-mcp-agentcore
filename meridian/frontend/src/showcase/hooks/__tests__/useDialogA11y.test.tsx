@@ -50,3 +50,49 @@ it('brings Tab back into the dialog after the focused control disappears', () =>
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
 });
 
+
+function StackedDialogs() {
+  const [lower, setLower] = useState(true);
+  const [upper, setUpper] = useState(false);
+  const lowerRef = useDialogA11y(lower, () => setLower(false));
+  const upperRef = useDialogA11y(upper, () => setUpper(false));
+  return <>
+    {lower && <section ref={lowerRef} role="dialog" aria-label="Lower" tabIndex={-1}>
+      <button onClick={() => setUpper(true)}>Compare</button>
+    </section>}
+    {upper && <section ref={upperRef} role="dialog" aria-label="Upper" tabIndex={-1}>
+      <button>First</button><button>Second</button><button>Third</button>
+    </section>}
+    <button onClick={() => { setLower(false); setUpper(false); }}>Close both</button>
+  </>;
+}
+
+describe('a dialog opened over another', () => {
+  it('leaves Tab to the top dialog', () => {
+    render(<StackedDialogs />);
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    const second = screen.getByRole('button', { name: 'Second' });
+    second.focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.activeElement).toBe(second);
+  });
+
+  it('closes one dialog per Escape', () => {
+    render(<StackedDialogs />);
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Upper' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Lower' })).toBeTruthy();
+    expect(document.body.style.overflow).toBe('hidden');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('lets the page scroll again when both close at once', () => {
+    render(<StackedDialogs />);
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close both' }));
+    expect(document.body.style.overflow).toBe('');
+  });
+});

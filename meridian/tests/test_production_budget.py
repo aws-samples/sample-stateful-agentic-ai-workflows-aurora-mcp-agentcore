@@ -89,7 +89,7 @@ def test_no_saved_budget_leaves_the_context_untouched():
 
 
 @pytest.mark.parametrize("text, largest", [
-    ("under $1500, 3 kids", 1500.0),
+    ("under $1500 each, 3 kids", 1500.0),
     ("budget $200 keep it low", 200.0),
     ("Prefers $2k-3.5k per person", 3500.0),
     ("$2K", 2000.0),

@@ -235,6 +235,31 @@ def test_a_missing_stack_clears_stale_ids_and_reads_as_the_first_stage(project):
     assert stage_of(project) == stages.GATEWAY
 
 
+def deleted_then(answer: dict | None):
+    """CloudFormation that still describes the deleted stack by ARN, and ``answer`` by name."""
+    def describe(StackName):  # noqa: N803 - the API's parameter name
+        if StackName == STACK_ARN:
+            return {"Stacks": [{"StackName": STACK, "StackStatus": "DELETE_COMPLETE"}]}
+        if answer is None:
+            raise MISSING
+        return answer
+    return Recorder(answers={"describe_stacks": describe})
+
+
+def test_a_deleted_stack_still_described_by_its_arn_clears_the_stale_ids(project):
+    write_state(project, {"targets": {"default": {"stackArn": STACK_ARN, "resources": {
+        "mcp": {"gateways": {JWT_GATEWAY: {"gatewayId": "old-gw"}}}}}}})
+    assert stack_state.record(project, deleted_then(None))["runtimes"] == {}
+    assert stage_of(project) == stages.GATEWAY
+
+
+def test_a_stack_built_again_after_a_delete_is_found_by_its_name(project):
+    write_state(project, {"targets": {"default": {"stackArn": STACK_ARN}}})
+    built_again = cloudformation(exports_for()).answers["describe_stacks"]
+    stack_state.record(project, deleted_then(built_again))
+    assert stage_of(project) == stages.COMPLETE
+
+
 @pytest.mark.parametrize("failure", [
     client_error("AccessDenied", "not authorized", "DescribeStacks"),
     client_error("ValidationError", "1 validation error detected", "DescribeStacks"),

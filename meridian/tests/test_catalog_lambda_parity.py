@@ -118,7 +118,8 @@ def test_the_payload_is_the_modules():
     "within $2,000", "under 100 rooms", "under 1000 rooms", "under 200 people",
     "under 150 per night", "no less than $3,000", "not less than 3000", "at least $3,000",
     "more than $3,000", "over $3,000", "up to 3k", "within 200 miles of Tokyo",
-    "no less than 3 nights, at most $2,000",
+    "no less than 3 nights, at most $2,000", "under US$2,000", "under USD 2000", "under $3 000",
+    "under $2 grand", "under $1.5 million", "a beach trip within 2026", "under 2026",
 ])
 def test_the_price_ceiling_parser_is_the_modules(query):
     assert catalog.parse_price_ceiling(query) == parse_price_ceiling(query)

@@ -62,6 +62,8 @@ def _missing_stack(error: ClientError) -> bool:
 def stack_exports(cloudformation: Any, name: str) -> dict[str, str] | None:
     """The stack's outputs keyed by export name; None when the stack does not exist.
 
+    A deleted stack is still described by its ARN, as ``DELETE_COMPLETE``, and does not exist.
+
     Raises:
         StackStateError: When the stack cannot be described for any other reason.
     """
@@ -77,6 +79,8 @@ def stack_exports(cloudformation: Any, name: str) -> dict[str, str] | None:
         raise StackStateError(
             f"cannot describe the AgentCore stack {name} ({type(error).__name__}); check the "
             "Region and the credentials") from error
+    if stacks[0].get("StackStatus") == "DELETE_COMPLETE":
+        return None
     return {output["ExportName"]: output["OutputValue"]
             for output in stacks[0].get("Outputs", []) if output.get("ExportName")}
 
@@ -221,7 +225,11 @@ def record(project_dir: Path, cloudformation: Any) -> dict[str, Any]:
     path = project_dir / STATE_FILE
     state = _read(path)
     state = state if isinstance(state, Mapping) else {}
-    exports = stack_exports(cloudformation, _stack_reference(state, target, stack))
+    reference = _stack_reference(state, target, stack)
+    exports = stack_exports(cloudformation, reference)
+    if exports is None and reference != stack:
+        # The saved ARN's stack was deleted; another with the same name may have been deployed.
+        exports = stack_exports(cloudformation, stack)
     resources = resources_from_exports(declared_names(template), exports or {}, stack)
     if exports is not None and not resources["runtimes"]:
         raise StackStateError(f"the stack {stack} exports no Runtime id: it is not a stack the "

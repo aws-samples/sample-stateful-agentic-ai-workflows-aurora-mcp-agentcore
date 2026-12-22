@@ -241,6 +241,7 @@ def _create_probe_teardown(config: HarnessConfig, clients: Clients, tokens: dict
     ledger = Ledger(save=_ledger_writer(out_dir / "ledger.json"))
     gateway = ThrowawayGateway(config, clients, ledger, sleep=deps.sleep)
     code = EXIT_FAIL
+    unexpected: Exception | None = None
     try:
         gateway.create()
         code = _probe_and_report(gateway, deps, tokens, out_dir)
@@ -249,8 +250,15 @@ def _create_probe_teardown(config: HarnessConfig, clients: Clients, tokens: dict
     except RUN_FAILURES as exc:
         say(f"FAILED: {mask(str(exc))[:MAX_ERROR_TEXT]}")
         say("RESULT: FAIL")
+    except Exception as exc:  # raised again below unless resources were left behind
+        unexpected = exc
     finally:
         code = _teardown(gateway, code)
+    if unexpected is None:
+        return code
+    if code != EXIT_LEFTOVERS:
+        raise unexpected
+    say(f"FAILED: {type(unexpected).__name__}: {mask(str(unexpected))[:MAX_ERROR_TEXT]}")
     return code
 
 

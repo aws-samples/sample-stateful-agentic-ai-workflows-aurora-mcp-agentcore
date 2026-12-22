@@ -51,3 +51,29 @@ async def test_reserved_batches_upsert_and_ordinary_batches_do_not_overwrite():
     assert client.execute.await_args_list[0].args[0] == UPSERT_WRITE_SQL
     await saver.aput_writes(CONFIG, [(RESERVED, 1), ("a", 2)], "task")
     assert client.execute.await_args_list[1].args[0] == INSERT_WRITE_SQL
+
+
+def _checkpoint(value):
+    return {"id": "cp", "channel_values": {"a": value}, "channel_versions": {"a": "1"}}
+
+
+@pytest.mark.asyncio
+async def test_a_segmented_blob_is_written_in_one_transaction():
+    """An append outside a transaction is retried after an unclear reply, which doubles it."""
+    saver, client = _saver()
+    await saver.aput(CONFIG, _checkpoint("x" * 100_000), {}, {"a": "1"})
+    blob_calls = client.execute.await_args_list[:-1]
+    assert len(blob_calls) > 1
+    assert {c.kwargs.get("transaction_id") for c in blob_calls} == {"tx-1"}
+    client.commit_transaction.assert_called_once_with("tx-1")
+
+
+@pytest.mark.asyncio
+async def test_a_failed_append_rolls_the_blob_back_and_writes_no_checkpoint():
+    execute = AsyncMock(side_effect=[[], RuntimeError("data api down")])
+    saver, client = _saver(execute)
+    with pytest.raises(RuntimeError, match="data api down"):
+        await saver.aput(CONFIG, _checkpoint("x" * 100_000), {}, {"a": "1"})
+    client.rollback_transaction.assert_called_once_with("tx-1")
+    client.commit_transaction.assert_not_called()
+    assert execute.await_count == 2

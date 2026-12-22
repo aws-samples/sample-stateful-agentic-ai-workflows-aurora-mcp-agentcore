@@ -7,7 +7,12 @@ import type { HoldQuote } from '../../types';
  * sends the same quote, so Aurora replays a committed hold at its original price. It is absent
  * on identities saved before quotes existed and after a 409 proved nothing was committed.
  */
-export type SavedHoldIntent = HoldLookup & { replacesBookingId?: string; quote?: HoldQuote };
+export type SavedHoldIntent = HoldLookup & {
+  replacesBookingId?: string;
+  quote?: HoldQuote;
+  /** The server answered the last request with a 409, so no hold exists for this identity yet. */
+  uncommitted?: true;
+};
 export interface BookingRecovery {
   intents: Record<string, SavedHoldIntent>;
   bookings: Record<string, string>;
@@ -40,6 +45,7 @@ export function loadBookingRecovery(travelerId: string): BookingRecovery {
       throw new Error('Saved hold identity is invalid. Inspect the saved journey before making another request.');
     }
     intent.quote = quoteFor(intent, readHoldQuote(intent.quote));
+    intent.uncommitted = intent.uncommitted === true || undefined;
   }
   if (Object.values(value.bookings).some(id => typeof id !== 'string' || !id)) throw new Error('Saved booking identity is invalid.');
   return value;
@@ -91,8 +97,9 @@ export function allocateHoldIntent(
 }
 
 /**
- * Saves the quote an intent is sent with, or clears it with `undefined`. Runs under the same
- * per-traveler lock as allocation. Returns the saved intent, or undefined when none is saved.
+ * Saves the quote an intent is about to be sent with. `undefined` clears it after a 409, which
+ * proved that nothing was committed. Runs under the same per-traveler lock as allocation. Returns
+ * the saved intent, or undefined when none is saved.
  */
 export function recordHoldQuote(
   travelerId: string,
@@ -102,7 +109,7 @@ export function recordHoldQuote(
   return withTravelerLock(travelerId, () => {
     const current = loadBookingRecovery(travelerId).intents[intentKey];
     if (!current) return undefined;
-    const next: SavedHoldIntent = { ...current, quote };
+    const next: SavedHoldIntent = { ...current, quote, uncommitted: quote ? undefined : true };
     saveBookingRecovery(travelerId, { intents: { [intentKey]: next }, bookings: {} });
     return next;
   });

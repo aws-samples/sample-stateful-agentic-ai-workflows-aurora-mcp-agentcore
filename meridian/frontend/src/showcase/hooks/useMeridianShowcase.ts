@@ -130,6 +130,8 @@ export interface PromptOptions {
   /** Declares a recovery, the only request that can reach the hold. Set by the launching action. */
   intent?: 'recovery';
   selectedPackageId?: string;
+  /** The filters to send in place of the active ones, so a retry repeats the original request. */
+  filters?: ChatFilters;
 }
 
 export interface MeridianShowcaseState {
@@ -251,6 +253,8 @@ export interface MeridianShowcaseState {
   restoreJourney: (document: JourneyDocument) => void;
   /** True while the page reads a recovery it stopped waiting for, until Aurora shows it finished. */
   awaitingWorkflow: boolean;
+  /** A recovery whose reply was lost and whose saved result has not been applied yet. */
+  workflowUnresolved: boolean;
   /** Apply the finished recovery read from Aurora and stop reading. */
   settleWorkflow: (document: JourneyDocument) => void;
   // True only when the latest bot reply's typewriter has finished
@@ -518,6 +522,8 @@ export function useMeridianShowcase(): MeridianShowcaseState {
   const [recoveryRequest, setRecoveryRequest] = useState<string | null>(null);
   const lastPromptPhaseOverride = useRef<Phase>();
   const lastPromptOptions = useRef<PromptOptions>();
+  // What the traveler typed, without the filters that `lastPrompt` shows added to it.
+  const lastPromptText = useRef('');
   // A launch prompt put in the composer without sending, with the options its launch carries. It
   // applies only to a send of that exact text, so editing the text makes it a read again.
   const pendingLaunch = useRef<{ prompt: string; options: PromptOptions } | null>(null);
@@ -726,7 +732,8 @@ export function useMeridianShowcase(): MeridianShowcaseState {
     setSelectedPhaseState(5);
     setLastRequestPhase(5);
     lastPromptPhaseOverride.current = undefined;
-    lastPromptOptions.current = undefined;
+    lastPromptOptions.current = { filters: EMPTY_FILTERS };
+    lastPromptText.current = saved.query;
     conversationPhaseRef.current = 5;
     setLastPrompt(saved.query);
     setCurrentPrompt('');
@@ -785,7 +792,9 @@ export function useMeridianShowcase(): MeridianShowcaseState {
       }
       setLastRequestPhase(requestPhase);
       lastPromptPhaseOverride.current = phaseOverride;
-      lastPromptOptions.current = options;
+      const filters = options?.filters ?? chatFilters;
+      lastPromptOptions.current = { ...options, filters };
+      lastPromptText.current = baseRaw;
       setRecoveryRequest(null);
 
       // Decorate the user's prompt with the active action-chip filters so
@@ -793,7 +802,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
       // string is what we send to /api/chat AND what we record as the
       // turn's user-facing message - that way the chat transcript shows
       // exactly what was searched.
-      const decorated = decoratePromptWithFilters(baseRaw, chatFilters);
+      const decorated = decoratePromptWithFilters(baseRaw, filters);
 
       clearReplayTimers();
       setReplayIndex(-1);
@@ -960,7 +969,7 @@ export function useMeridianShowcase(): MeridianShowcaseState {
   );
 
   const replayLastPrompt = useCallback(async () => {
-    if (lastPrompt) await submitPrompt(lastPrompt, lastPromptPhaseOverride.current, lastPromptOptions.current);
+    if (lastPrompt) await submitPrompt(lastPromptText.current, lastPromptPhaseOverride.current, lastPromptOptions.current);
   }, [lastPrompt, submitPrompt]);
 
   const setSelectedPhase = useCallback((phase: Phase) => {
@@ -1566,6 +1575,8 @@ export function useMeridianShowcase(): MeridianShowcaseState {
     clearChat,
     restoreJourney,
     awaitingWorkflow,
+    // The ref changes only beside a state update, so a render always sees its current value.
+    workflowUnresolved: unresolvedWorkflow.current !== null,
     settleWorkflow,
     latestStreamComplete,
     markLatestStreamComplete,

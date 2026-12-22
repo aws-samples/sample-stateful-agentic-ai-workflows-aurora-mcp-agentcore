@@ -331,3 +331,21 @@ def test_only_a_commit_with_no_answer_is_reported_as_an_unknown_outcome(kind, co
     reply = execute(hooks, call_tool, target)
 
     assert ("outcome is unknown" in reply) is unknown
+
+
+def test_a_replayed_hold_leaves_out_the_places_it_does_not_know():
+    hooks = TraceHooks(asyncio.Queue(), _turn())
+
+    def call_tool(tool_use_id, name, arguments):
+        return {"toolUseId": tool_use_id, "status": "success", "content": [{"text": json.dumps({
+            "hold": {"bookingId": "HLD-9", "status": "held", "packageId": "CTY-002",
+                     "duration": "5 nights", "travelers": 2, "totalAmount": "4998.00",
+                     "expiresAt": "2026-09-11T00:00:00+00:00", "seatsRemaining": None,
+                     "replayed": True},
+            "governance": {"subject": "AROA1", "decision": "allow"},
+            "summary": "Held CTY-002",
+        })}]}
+
+    outcome = execute_confirmed_hold(hooks, call_tool, TARGET)
+    assert outcome.endswith("expires 2026-09-11T00:00:00+00:00.")
+    assert "None" not in outcome

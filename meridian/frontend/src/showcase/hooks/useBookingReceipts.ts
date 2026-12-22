@@ -101,7 +101,10 @@ export function useBookingReceipts(travelerId: string | null, onError: (message:
       for (const id of new Set(lookups.map(row => row.productId))) {
         const current = () => !signal.aborted && !touched.current.has(id);
         if (!current()) continue;
-        const result = selectReceipt(lookups.filter(row => row.productId === id), saved.bookings[id]);
+        // A request the server refused has nothing to reconcile unless Aurora returns a booking.
+        const rows = lookups.filter(row => row.productId === id
+          && (row.order || !row.intentKey || !saved.intents[row.intentKey].uncommitted));
+        const result = selectReceipt(rows, saved.bookings[id]);
         if (result.unresolved) onError(UNRESOLVED);
         if (!result.order) continue;
         const applied = await reconcileReferences(
