@@ -25,19 +25,25 @@ from typing import Any, Callable, List
 
 from backend.activity import ActivityEntry, Product, TraceTelemetry, create_activity
 from backend.agents.concierge_definition import TravelerPinHook, build_agent
-from backend.agents.phase_03_retrieval.hooks import AGENT_FILE, AGENT_NAME, RetrievalTraceHooks
+from backend.agents.phase_03_retrieval.hooks import (
+    AGENT_FILE, AGENT_NAME, CARD_FIELDS, RetrievalTraceHooks,
+)
 from backend.agents.phase_03_retrieval.mcp_session import concierge_pool
 from backend.agents.phase_03_retrieval.tools import local_tools
 from backend.agents.strands_hooks import StopOnToolSetupError, ToolSetupError
 from backend.bedrock_model import bedrock_model
 from backend.product_shape import row_to_api_product
 from backend.config import config
+from backend.db.rds_data_client import get_rds_data_client
+from backend.search_utils import PACKAGE_COLUMNS, display_sql, rows_to_packages
 from backend.security.redaction import masked_traceback
 from backend.timing import clock, elapsed_ms
 
 logger = logging.getLogger(__name__)
 
 TURN_TIMEOUT_SECONDS = 45
+# The card read runs after the reply is written, so it gets a short limit of its own.
+CARD_READ_SECONDS = 4
 # Acquires wait on these threads rather than the event loop's default executor, so a turn that
 # is cancelled while it waits still gets a handle on the acquire and can give its hold back.
 _ACQUIRING = ThreadPoolExecutor(thread_name_prefix="meridian-concierge-acquire")
@@ -84,6 +90,35 @@ def _products(rows: List[dict], limit: int) -> List[Product]:
         )
         for row in rows[:limit]
     ]
+
+
+async def _complete_cards(rows: List[dict], spans: List[ActivityEntry]) -> List[dict]:
+    """Rows with the card fields ``compare_packages`` leaves out, read from the catalog.
+
+    Only a comparison with no search before it in the turn needs this. The reply is already
+    written, so a failed read is logged and the cards stay as they were.
+    """
+    missing = [row["package_id"] for row in rows if "image_url" not in row]
+    if not missing:
+        return rows
+    sql = (f"SELECT {PACKAGE_COLUMNS} FROM trip_packages "
+           f"WHERE package_id IN ({', '.join(['%s'] * len(missing))})")
+    started = clock()
+    try:
+        async with asyncio.timeout(CARD_READ_SECONDS):
+            found = rows_to_packages(await get_rds_data_client().execute(sql, tuple(missing)))
+    except Exception as error:
+        logger.warning("The compared trips' card fields could not be read (%s)\n%s",
+                       type(error).__name__, masked_traceback(error))
+        return rows
+    spans.append(create_activity(
+        "database", title="Read the compared trips' card fields",
+        details=f"{len(found)} rows from trip_packages",
+        sql_query=display_sql(sql, tuple(missing)), execution_time_ms=elapsed_ms(started),
+        agent_name=AGENT_NAME, agent_file=AGENT_FILE))
+    known = {row["package_id"]: row for row in found}
+    return [{**{key: known[row["package_id"]][key] for key in CARD_FIELDS}, **row}
+            if row["package_id"] in known else row for row in rows]
 
 
 def _give_back_unclaimed(pool: Any) -> Callable[[Future], None]:
@@ -237,6 +272,7 @@ async def run_retrieval_turn(
         f"{len(turn.trace.tools_called)} tool calls; input {usage.get('inputTokens', 0)} tokens, "
         f"output {usage.get('outputTokens', 0)} tokens; stop reason {stop_reason or 'unknown'}",
         turn.model_id, elapsed_ms(turn.reply_started)))
+    cards = await _complete_cards(turn.trace.packages[:limit], turn.spans)
     return RetrievalTurn(
-        message=message, products=_products(turn.trace.packages, limit), activities=turn.spans,
+        message=message, products=_products(cards, limit), activities=turn.spans,
         tools_called=turn.trace.tools_called, model_id=turn.model_id, stop_reason=stop_reason)

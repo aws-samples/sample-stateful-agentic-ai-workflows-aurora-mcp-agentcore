@@ -123,6 +123,19 @@ def fake_mcp_tools(seen):
             loyalty_balance]
 
 
+class FakeCatalog:
+    """The catalog read behind the cards: returns the given rows, or raises the given error."""
+
+    def __init__(self, rows):
+        self.rows, self.calls = rows, []
+
+    async def execute(self, sql, params=None):
+        self.calls.append((sql, params))
+        if isinstance(self.rows, Exception):
+            raise self.rows
+        return self.rows
+
+
 @pytest.fixture
 def world(monkeypatch):
     seen = []
@@ -138,6 +151,7 @@ def world(monkeypatch):
 
     monkeypatch.setattr(catalog_tools, "hybrid_trip_search_with_spans", hybrid)
     monkeypatch.setattr(package_tools, "get_package_details", details)
+    monkeypatch.setattr(phase3, "get_rds_data_client", lambda: FakeCatalog([]))
     pool = FakePool(fake_mcp_tools(seen))
     return pool, seen
 
@@ -241,6 +255,36 @@ def test_a_compare_result_shows_the_compared_trips(world):
         {"kind": "text", "text": "Kyoto only."},
     ])
     assert [p.product_id for p in run(model, pool).products] == ["CTY-019"]
+
+
+def compare_only_turn():
+    return ScriptedModel([
+        tool_turn("compare_packages", {"package_ids": ["CTY-019"]}),
+        {"kind": "text", "text": "Kyoto only."},
+    ])
+
+
+def test_a_comparison_with_no_search_before_it_still_shows_full_cards(world, monkeypatch):
+    pool, _ = world
+    catalog = FakeCatalog([{
+        **HYBRID_RESULT["packages"][0], "package_id": "CTY-019", "image_url": "/kyoto.jpg",
+        "description": "Temples.", "availability": {"7 nights": 4}, "highlights": ["Gion"]}])
+    monkeypatch.setattr(phase3, "get_rds_data_client", lambda: catalog)
+    turn = run(compare_only_turn(), pool)
+    (card,) = turn.products
+    assert (card.image_url, card.description) == ("/kyoto.jpg", "Temples.")
+    assert card.availability == {"7 nights": 4}
+    assert [params for _, params in catalog.calls] == [("CTY-019",)]
+    assert "Read the compared trips' card fields" in [span.title for span in turn.activities]
+
+
+def test_a_failed_card_read_keeps_the_reply_and_the_compared_trip(world, monkeypatch):
+    pool, _ = world
+    monkeypatch.setattr(phase3, "get_rds_data_client",
+                        lambda: FakeCatalog(RuntimeError("catalog unavailable")))
+    turn = run(compare_only_turn(), pool)
+    assert turn.message == "Kyoto only."
+    assert [p.product_id for p in turn.products] == ["CTY-019"]
 
 
 def test_a_tool_failure_is_traced_without_the_exception_text(world, monkeypatch):
