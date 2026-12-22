@@ -57,7 +57,9 @@ describe.each([
 
     act(() => result.current.stopWaiting());
     expect(signals[0].aborted).toBe(true);
-    await waitFor(() => expect(processOrder).toHaveBeenCalledTimes(1));
+    // The aborted write still has to settle; until then a new request is refused.
+    await waitFor(() => expect(result.current.pendingWrite).toBeNull());
+    expect(processOrder).toHaveBeenCalledTimes(1);
     await act(async () => { await result.current.submitPrompt('Plan Tokyo', 2); });
     await waitFor(() => expect(sendChatMessage).toHaveBeenCalledTimes(1));
   });
