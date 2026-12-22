@@ -134,6 +134,12 @@ it('shows streamed catalog matches before completion with actions disabled', () 
 });
 
 describe('DiscoveryWorkspace greeting', () => {
+  it.each([[2, 'Compare both'], [3, 'Compare all three']])('labels the comparison of %i trips "%s"', (count, label) => {
+    const catalog = Array.from({ length: count }, (_, i) => ({ ...LIVE_PRODUCT, product_id: `AUR-00${i + 1}` }));
+    render(<DiscoveryWorkspace state={makeState({ backendStatus: 'online', catalog })} onClear={vi.fn()} greeting="morning" />);
+    expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+  });
+
   it('greets the signed-in traveler by first name and nobody else', () => {
     const { container } = render(<DiscoveryWorkspace
       state={makeState({ traveler: ALEX_IDENTITY })} onClear={vi.fn()} greeting="morning" />);

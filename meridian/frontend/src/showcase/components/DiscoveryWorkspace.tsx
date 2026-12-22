@@ -187,7 +187,7 @@ export function DiscoveryWorkspace({ state, onClear, onDiscover }: {
         <TripCard key={options[0].product_id} product={options[0]} state={state} featured />
         {options.length > 1 && !state.isLoading && <div className="mc-more-trips">
           <h2>{hasTurn ? 'Other options' : 'More to explore'}</h2>
-          <button type="button" className="mc-text-button" onClick={compareAll}>Compare all {options.length === 2 ? 'two' : 'three'}</button>
+          <button type="button" className="mc-text-button" onClick={compareAll}>{options.length === 2 ? 'Compare both' : 'Compare all three'}</button>
         </div>}
         <div className="mc-supporting-trips">{options.slice(1).map(product => <TripCard key={product.product_id} product={product} state={state} />)}</div>
         {onDiscover && !state.isLoading && <button type="button" className="mc-text-button" onClick={onDiscover}>Explore more<ArrowRight size={15} aria-hidden="true" /></button>}
