@@ -171,7 +171,7 @@ export function ChatComposer({
               stretchPrompt, false, nextPhase.phase, recoveryLaunch(stretchPrompt, nextPhase.phase),
             );
             if (nextPhase.phase === 4) void state.setMemoryEnabled(true);
-          }}>Continue in {nextPhase.label}<Navigation2 size={15} aria-hidden="true" /></button>}
+          }}>Continue in {nextPhase.label}</button>}
         </div>
       )}
       {contextConnecting && <p role="status">Connecting traveler context. Wait for authorization before sending.</p>}
